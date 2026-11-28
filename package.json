@@ -1,0 +1,62 @@
+{
+  "name": "blzbot",
+  "version": "1.0.0",
+  "description": "Bot Discord blzbot",
+  "main": "orchestrator/maintemp.js",
+  "scripts": {
+    "start": "node orchestrator/maintemp.js",
+    "start:test": "cross-env BLZ_TEST_MODE=1 node orchestrator/maintemp.js",
+    "start:full": "cross-env BLZ_FORK_SERVICES=all node orchestrator/maintemp.js",
+    "start:niveau": "tsx niveau/src/index.ts",
+    "start:niveau:test": "cross-env BLZ_TEST_MODE=1 tsx niveau/src/index.ts",
+    "dev": "tsx scripts/dev-insider-watch.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "tsx --test tests/*.test.ts",
+    "migrate:legacy": "tsx scripts/migrate-legacy.ts",
+    "deploy:commands": "tsx scripts/deploy-commands-cli.ts",
+    "deploy:commands:test": "cross-env BLZ_TEST_MODE=1 tsx scripts/deploy-commands-cli.ts",
+    "deploy:commands:moderation": "tsx scripts/deploy-moderation-commands-cli.ts",
+    "deploy:commands:moderation:test": "cross-env BLZ_TEST_MODE=1 tsx scripts/deploy-moderation-commands-cli.ts",
+    "deploy:commands:all": "tsx scripts/run-deploy-all.ts",
+    "deploy:commands:all:test": "cross-env BLZ_TEST_MODE=1 tsx scripts/run-deploy-all.ts",
+    "rate-limit-test": "node scripts/dev/test-rate-limit.js",
+    "verification:install": "npm install --prefix verification --no-audit --no-fund",
+    "verification:start": "npm start --prefix verification",
+    "verification:deploy": "npm run deploy-commands --prefix verification",
+    "git:hooks": "git config core.hooksPath .githooks",
+    "git:push": "git push origin HEAD"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "engines": {
+    "node": "20.x || 22.x || 23.x || 24.x || 25.x"
+  },
+  "dependencies": {
+    "@huggingface/inference": "^4.13.4",
+    "axios": "^1.11.0",
+    "better-sqlite3": "^12.9.0",
+    "canvas": "^3.2.0",
+    "chartjs-node-canvas": "^5.0.0",
+    "discord.js": "^14.25.1",
+    "dotenv": "^17.2.1",
+    "groq-sdk": "^0.21.0",
+    "node-schedule": "^2.1.0",
+    "sharp": "^0.35.5",
+    "sqlite3": "^5.0.0",
+    "tsx": "^4.20.0"
+  },
+  "overrides": {
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.9",
+    "node-gyp": "^11.5.0",
+    "tar": "^7.5.21"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.0.0",
+    "@types/node-schedule": "^2.1.7",
+    "cross-env": "^7.0.3",
+    "typescript": "^5.9.3"
+  }
+}

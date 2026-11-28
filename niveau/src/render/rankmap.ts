@@ -1,0 +1,69 @@
+// DESTINATION: niveau/src/render/rankmap.ts
+import { createCanvas } from 'canvas';
+import { RANKS, rankMaxLevel, rankMinLevel, RankCondition } from '../config/ranks';
+import { FONT, drawRankEmblem, ensureFonts, roundRect, wrapLines } from './common';
+
+const fmtN = (n: number): string => n.toLocaleString('fr-FR');
+
+export function describeCondition(c: RankCondition): string[] {
+    const out = [`${fmtN(c.starss)} starss à payer`];
+    if (c.messages) out.push(`${fmtN(c.messages)} messages envoyés`);
+    if (c.voiceHours) out.push(`${c.voiceHours} h en vocal`);
+    if (c.streakRecord) out.push(`Record de streak : ${c.streakRecord} jours`);
+    if (c.questsPct) out.push(`${c.questsPct} % des quêtes terminées`);
+    if (c.mythicPct) out.push(`${c.mythicPct} % des quêtes mythiques`);
+    if (c.groupLevel) out.push(`Groupe niveau ${c.groupLevel}`);
+    if (c.starQuests) out.push('Les 4 quêtes STAR terminées');
+    return out;
+}
+
+/** Carte de tous les rangs : niveaux, XP par niveau et conditions de passage. */
+export function renderRankMap(currentRankIndex: number): Buffer {
+    ensureFonts();
+    const cols = 3, cellW = 470, cellH = 350, pad = 20, header = 90;
+    const rows = Math.ceil(RANKS.length / cols);
+    const W = cols * cellW + (cols + 1) * pad;
+    const H = header + rows * cellH + (rows + 1) * pad;
+    const canvas = createCanvas(W, H);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#12141f';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = FONT(38, true);
+    ctx.textAlign = 'left';
+    ctx.fillText('Carte des rangs', pad + 10, 58);
+
+    RANKS.forEach((r, i) => {
+        const x = pad + (i % cols) * (cellW + pad);
+        const y = header + pad + Math.floor(i / cols) * (cellH + pad);
+        ctx.fillStyle = i === currentRankIndex ? '#2a2f52' : '#1c2038';
+        roundRect(ctx, x, y, cellW, cellH, 20);
+        ctx.fill();
+        if (i === currentRankIndex) { ctx.lineWidth = 3; ctx.strokeStyle = r.color; ctx.stroke(); }
+        drawRankEmblem(ctx, x + 52, y + 56, 62, r.color, r.name.slice(0, 1));
+        ctx.textAlign = 'left';
+        ctx.fillStyle = r.color;
+        ctx.font = FONT(28, true);
+        ctx.fillText(r.name + (i === currentRankIndex ? '  (toi)' : ''), x + 100, y + 48);
+        ctx.fillStyle = '#b8bfdc';
+        ctx.font = FONT(17);
+        const max = rankMaxLevel(i);
+        ctx.fillText(`Niveaux ${rankMinLevel(i)}${Number.isFinite(max) ? ` à ${max}` : '+'}`, x + 100, y + 76);
+        const xpTxt = r.segments.filter(([, , c]) => c > 0 || r.key === 'bronze').map(([a, b, c]) => (c ? `${a}${Number.isFinite(b) ? `-${b}` : '+'} : ${fmtN(c)} XP` : '1-5 : 10 à 50 XP')).join('  ·  ');
+        ctx.font = FONT(14);
+        ctx.fillText(wrapLines(ctx, xpTxt, cellW - 40)[0] ?? '', x + 24, y + 112);
+        const second = wrapLines(ctx, xpTxt, cellW - 40)[1];
+        if (second) ctx.fillText(second, x + 24, y + 132);
+
+        ctx.fillStyle = '#ffd166';
+        ctx.font = FONT(16, true);
+        ctx.fillText(r.exit ? 'Pour passer au rang suivant :' : 'Rang maximum', x + 24, y + 166);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = FONT(15);
+        let yy = y + 190;
+        for (const line of r.exit ? describeCondition(r.exit) : ['Aucune limite : 30 000 XP par niveau']) {
+            for (const l of wrapLines(ctx, `• ${line}`, cellW - 48)) { ctx.fillText(l, x + 24, yy); yy += 20; }
+        }
+    });
+    return canvas.toBuffer('image/png');
+}

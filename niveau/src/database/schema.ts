@@ -1,0 +1,112 @@
+// DESTINATION: niveau/src/database/schema.ts
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL DEFAULT 'unknown',
+    xp INTEGER NOT NULL DEFAULT 0,            -- XP dans le niveau en cours
+    level INTEGER NOT NULL DEFAULT 0,
+    rank_index INTEGER NOT NULL DEFAULT 0,
+    pending_xp INTEGER NOT NULL DEFAULT 0,    -- XP de récompense mise de côté quand on est bloqué
+    starss INTEGER NOT NULL DEFAULT 0,
+    tp INTEGER NOT NULL DEFAULT 0,            -- Teams Points individuels
+    messages INTEGER NOT NULL DEFAULT 0,
+    voice_minutes INTEGER NOT NULL DEFAULT 0,
+    images INTEGER NOT NULL DEFAULT 0,
+    minigames_won INTEGER NOT NULL DEFAULT 0,
+    streak INTEGER NOT NULL DEFAULT 0,
+    streak_record INTEGER NOT NULL DEFAULT 0,
+    streak_validated_date TEXT,               -- dernier jour validé (YYYY-MM-DD, Paris)
+    streak_today_date TEXT,
+    streak_today_messages INTEGER NOT NULL DEFAULT 0,
+    streak_today_voice INTEGER NOT NULL DEFAULT 0,
+    xp_boost_until INTEGER NOT NULL DEFAULT 0,
+    starss_boost_until INTEGER NOT NULL DEFAULT 0,
+    last_pay_ms INTEGER NOT NULL DEFAULT 0,
+    last_buy_xp_boost_ms INTEGER NOT NULL DEFAULT 0,
+    last_buy_starss_boost_ms INTEGER NOT NULL DEFAULT 0,
+    shown_achievements TEXT NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS quest_state (
+    user_id TEXT NOT NULL,
+    rarity TEXT NOT NULL,
+    quest_key TEXT NOT NULL,
+    progress REAL NOT NULL DEFAULT 0,
+    data TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (user_id, rarity)
+);
+CREATE TABLE IF NOT EXISTS quest_done (
+    user_id TEXT NOT NULL,
+    quest_key TEXT NOT NULL,
+    rarity TEXT NOT NULL,
+    done_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, quest_key)
+);
+
+CREATE TABLE IF NOT EXISTS groups_ (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    owner_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_members (
+    user_id TEXT PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups_(id) ON DELETE CASCADE,
+    joined_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_group_members_group ON group_members(group_id);
+
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+
+-- ───────── Event Noël ─────────
+CREATE TABLE IF NOT EXISTS noel_user (
+    user_id TEXT PRIMARY KEY,
+    red_stars INTEGER NOT NULL DEFAULT 0,
+    calendar_days TEXT NOT NULL DEFAULT '[]',
+    distributed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS noel_slots (
+    user_id TEXT NOT NULL,
+    slot INTEGER NOT NULL,
+    quest_key TEXT NOT NULL,
+    progress REAL NOT NULL DEFAULT 0,
+    data TEXT NOT NULL DEFAULT '{}',
+    PRIMARY KEY (user_id, slot)
+);
+CREATE TABLE IF NOT EXISTS noel_achievements (
+    user_id TEXT NOT NULL,
+    quest_key TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, quest_key)
+);
+CREATE TABLE IF NOT EXISTS noel_common (
+    day INTEGER PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'open',   -- open | success | failed
+    data TEXT NOT NULL DEFAULT '{}',
+    message_id TEXT
+);
+CREATE TABLE IF NOT EXISTS noel_common_users (
+    day INTEGER NOT NULL,
+    kind TEXT NOT NULL,                    -- 'writer' | 'calendar'
+    user_id TEXT NOT NULL,
+    PRIMARY KEY (day, kind, user_id)
+);
+
+-- ───────── Temp Voice ─────────
+CREATE TABLE IF NOT EXISTS private_voice_room_prefs (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    channel_name TEXT NOT NULL,
+    updated_ms INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS tempvoice_rooms (
+    channel_id TEXT PRIMARY KEY,
+    guild_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    panel_message_id TEXT,
+    created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tempvoice_owner ON tempvoice_rooms(guild_id, owner_id);
+`;

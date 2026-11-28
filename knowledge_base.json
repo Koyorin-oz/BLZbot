@@ -1,0 +1,82 @@
+[
+  {
+    "title": "salons invisibles",
+    "content": "Si tu ne trouves pas un salon : paramètres du serveur Discord → afficher / montrer tous les salons."
+  },
+  {
+    "title": "faire de la publicite",
+    "content": "La publicité n'est autorisée que dans le salon dédié à la pub du serveur. Ailleurs c'est interdit et peut entraîner une sanction."
+  },
+  {
+    "title": "blzbot ne repond pas",
+    "content": "En cas de bug avec BLZbot, ouvre un ticket support avec une description du problème."
+  },
+  {
+    "title": "reglement du serveur",
+    "content": "Le règlement est dans le salon des règles (aussi accessible via les boutons du message de bienvenue : Règlement / Tickets). Il faut le lire et l'accepter pour participer correctement."
+  },
+  {
+    "title": "meilleur bot",
+    "content": "Le meilleur bot est sans aucun doute moi (BLZbot)."
+  },
+  {
+    "title": "recevoir les annonces",
+    "content": "Tu peux gérer les rôles d'annonces via le menu de personnalisation Discord <id:customize>."
+  },
+  {
+    "title": "devenir moderateur",
+    "content": "Consulte le salon de recrutement staff pour savoir si le recrutement est ouvert ; les conditions sont en général dans les messages épinglés."
+  },
+  {
+    "title": "faire une suggestion",
+    "content": "Poste tes idées liées au serveur Discord dans le salon suggestions prévu à cet effet."
+  },
+  {
+    "title": "signification des roles",
+    "content": "Chaque rôle a une signification. Consulte le salon d'infos / rôles du serveur pour le détail."
+  },
+  {
+    "title": "Qui est BLZ",
+    "content": "BLZstarss est un YouTubeur (critique / contenu gaming / commu) et la figure du serveur Discord BLZstarss."
+  },
+  {
+    "title": "contacter BLZ",
+    "content": "Passe par un ticket support : le staff peut transmettre si nécessaire. Les idées de sujets vidéo ne sont en général plus acceptées via ce canal."
+  },
+  {
+    "title": "parametres IA BLZbot",
+    "content": "Pour modifier certains paramètres liés à l'IA / préférences personnelles du bot, regarde les commandes /ia ou /parametres selon le contexte. Les réglages admin sont réservés au staff."
+  },
+  {
+    "title": "progression niveaux et rangs",
+    "content": "Les niveaux et les rangs sont fusionnés : chaque rang (Bronze, Argent, Or, Platine, Diamant, Émeraude, Rubis, Améthyste, Titane, Légendaire, Mythique, Master, GOAT, STAR) est un palier de niveaux. On gagne 10 XP par message et 15 XP par minute de vocal. Au dernier niveau d'un rang, il faut payer des starss et remplir des conditions pour passer au suivant (voir /rang progression et /rang carte)."
+  },
+  {
+    "title": "starss et economie",
+    "content": "Les starss : 15 par message et 30 par minute de vocal. Dépenses : /boutique (Boost X2 XP ou X2 starss, 1 h, 50 000 starss, une fois toutes les 3 h), passage de rang, changement de quête. /payer envoie des starss à un membre (une fois toutes les 6 h)."
+  },
+  {
+    "title": "commandes principales joueur",
+    "content": "/profil (quêtes, succès, groupe, carte des rangs), /rang, /classement (starss, progression, groupes, quêtes), /boutique, /payer, /groupe, /minijeu, /noel et /calendrier pendant l'event de Noël."
+  },
+  {
+    "title": "groupes",
+    "content": "Les groupes remplacent les guildes : un créateur + 3 membres maximum (/groupe creer, inviter, quitter, exclure, dissoudre, info). Les Team Points (10 par message, 15 par minute de vocal) se gagnent avec un autre membre du groupe. Chaque niveau de groupe donne +1 % d'XP et de starss, jusqu'à +50 %."
+  },
+  {
+    "title": "quetes et succes",
+    "content": "Il y a 6 raretés de quêtes (Commune à Star), une quête active par rareté, définitive une fois terminée. Changer de quête coûte 50 000 starss. Les quêtes terminées deviennent des succès, dont 3 peuvent être affichés sur le profil."
+  },
+  {
+    "title": "event Noel",
+    "content": "Event de Noël : le traîneau du Père Noël est cassé et demande 24 étoiles communes (une quête commune par jour pour tout le serveur). Chaque joueur fait aussi des quêtes individuelles pour gagner des étoiles rouges, ouvertes le 25 décembre en fonction des étoiles communes réunies. Commandes : /noel traineau, /noel quetes, /calendrier."
+  },
+  {
+    "title": "plus haut rang",
+    "content": "Le plus haut rang est STAR (après GOAT). Il demande notamment 10 000 000 de starss, un groupe niveau 50, les 4 quêtes STAR et 25 000 messages."
+  },
+  {
+    "title": "temp voice salon vocal perso",
+    "content": "Rejoins le salon vocal « Crée ton vocal » : le bot crée ton salon personnel et t'y déplace. Un panneau à boutons s'affiche dans le chat du vocal : renommer, limite de membres, verrouiller / déverrouiller, autoriser, exclure, transférer la propriété, supprimer. Le salon disparaît quand il est vide. Il n'y a aucune commande."
+  }
+]

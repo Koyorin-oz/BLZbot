@@ -1,0 +1,53 @@
+node_modules/
+
+# Secrets & environnement local (ne jamais commit)
+# (.env = n’importe quel dossier ; .env.* sauf le modèle)
+.env
+.env.*
+!.env.example
+.insider.env
+!.insider.env.example
+
+# OAuth / clés fichiers
+credentials.json
+token.json
+
+# Bases SQLite & état local (recréées au runtime)
+*.db
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Logs locaux
+link_logs.txt
+
+# Données runtime à la racine
+candidate_votes.json
+channelActivity.json
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Cursor : cache ignore, hooks OFF (plus de sync), rules gardees
+.cursor/*
+!.cursor/hooks.json
+!.cursor/hooks/
+!.cursor/rules/
+.idea/
+*.swp
+
+# VScode
+.vscode/
+
+# Optionnel : caches
+.cache/
+
+# Build TypeScript éventuel
+dist/
+*.tsbuildinfo
+
+votes.json
+niveau/data/insider-users.json
