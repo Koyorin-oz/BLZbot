@@ -5,7 +5,7 @@
  *         npm run assets:check -- --p1        (uniquement la priorité 1)
  */
 import { loadImage } from 'canvas';
-import { ASSETS, assetFile } from '../niveau/src/render/assets';
+import { ASSETS, assetFile } from '../../niveau/src/render/assets';
 
 const onlyMissing = process.argv.includes('--missing');
 const onlyP1 = process.argv.includes('--p1');

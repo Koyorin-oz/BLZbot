@@ -5,16 +5,16 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { RANKS } from '../niveau/src/config/ranks';
-import { renderGroup } from '../niveau/src/render/group';
-import { renderLevelUp, renderRankUp } from '../niveau/src/render/announce';
-import { renderLeaderboard } from '../niveau/src/render/leaderboard';
-import { renderNoelCommon, renderNoelQuests, renderSleigh, DayStatus } from '../niveau/src/render/noel';
-import { renderProfile } from '../niveau/src/render/profile';
-import { renderQuests } from '../niveau/src/render/quests';
-import { renderRankMap } from '../niveau/src/render/rankmap';
-import { renderShop } from '../niveau/src/render/shop';
-import { renderCalendar } from '../niveau/src/render/calendar';
+import { RANKS } from '../../niveau/src/config/ranks';
+import { renderGroup } from '../../niveau/src/render/group';
+import { renderLevelUp, renderRankUp } from '../../niveau/src/render/announce';
+import { renderLeaderboard } from '../../niveau/src/render/leaderboard';
+import { renderNoelCommon, renderNoelQuests, renderSleigh, DayStatus } from '../../niveau/src/render/noel';
+import { renderProfile } from '../../niveau/src/render/profile';
+import { renderQuests } from '../../niveau/src/render/quests';
+import { renderRankMap } from '../../niveau/src/render/rankmap';
+import { renderShop } from '../../niveau/src/render/shop';
+import { renderCalendar } from '../../niveau/src/render/calendar';
 
 const OUT = path.join(__dirname, '..', 'preview');
 fs.mkdirSync(OUT, { recursive: true });
