@@ -1,7 +1,8 @@
 // DESTINATION: niveau/src/render/rankmap.ts
 import { createCanvas } from 'canvas';
 import { RANKS, rankMaxLevel, rankMinLevel, RankCondition } from '../config/ranks';
-import { FONT, drawRankEmblem, ensureFonts, roundRect, wrapLines } from './common';
+import { FONT, TITLE, drawRankEmblem, ensureFonts, roundRect, wrapLines } from './common';
+import { drawBackground } from './theme';
 
 const fmtN = (n: number): string => n.toLocaleString('fr-FR');
 
@@ -18,7 +19,7 @@ export function describeCondition(c: RankCondition): string[] {
 }
 
 /** Carte de tous les rangs : niveaux, XP par niveau et conditions de passage. */
-export function renderRankMap(currentRankIndex: number): Buffer {
+export async function renderRankMap(currentRankIndex: number): Promise<Buffer> {
     ensureFonts();
     const cols = 3, cellW = 470, cellH = 350, pad = 20, header = 90;
     const rows = Math.ceil(RANKS.length / cols);
@@ -26,21 +27,20 @@ export function renderRankMap(currentRankIndex: number): Buffer {
     const H = header + rows * cellH + (rows + 1) * pad;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#12141f';
-    ctx.fillRect(0, 0, W, H);
+    await drawBackground(ctx, W, H, 'bg-rankmap', ['#12141f', '#181b30'], 0.5);
     ctx.fillStyle = '#ffffff';
-    ctx.font = FONT(38, true);
+    ctx.font = TITLE(38);
     ctx.textAlign = 'left';
     ctx.fillText('Carte des rangs', pad + 10, 58);
 
-    RANKS.forEach((r, i) => {
+    for (const [i, r] of RANKS.entries()) {
         const x = pad + (i % cols) * (cellW + pad);
         const y = header + pad + Math.floor(i / cols) * (cellH + pad);
         ctx.fillStyle = i === currentRankIndex ? '#2a2f52' : '#1c2038';
         roundRect(ctx, x, y, cellW, cellH, 20);
         ctx.fill();
         if (i === currentRankIndex) { ctx.lineWidth = 3; ctx.strokeStyle = r.color; ctx.stroke(); }
-        drawRankEmblem(ctx, x + 52, y + 56, 62, r.color, r.name.slice(0, 1));
+        await drawRankEmblem(ctx, x + 52, y + 56, 62, { key: r.key, color: r.color, name: r.name });
         ctx.textAlign = 'left';
         ctx.fillStyle = r.color;
         ctx.font = FONT(28, true);
@@ -64,6 +64,6 @@ export function renderRankMap(currentRankIndex: number): Buffer {
         for (const line of r.exit ? describeCondition(r.exit) : ['Aucune limite : 30 000 XP par niveau']) {
             for (const l of wrapLines(ctx, `• ${line}`, cellW - 48)) { ctx.fillText(l, x + 24, yy); yy += 20; }
         }
-    });
+    }
     return canvas.toBuffer('image/png');
 }

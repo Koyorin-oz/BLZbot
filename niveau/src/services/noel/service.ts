@@ -9,6 +9,8 @@ import { grantXp } from '../progression';
 import { giveRoleByName, hasRoleByName } from '../roles';
 import { getUser, meta } from '../users';
 import { fetchTextChannel, progressBar, sendSafe } from '../../utils/discord';
+import { AttachmentBuilder } from 'discord.js';
+import { renderNoelCommon, CommonCanvasInput } from '../../render/noel';
 import { COLORS, card, v2, v2Edit } from '../../ui/containers';
 import { diffDays, fmt, parisDate, shiftDate } from '../../utils/time';
 import logger = require('../../utils/logger');
@@ -340,6 +342,31 @@ export function renderCommonCard(day: number) {
     return card({ title: v.title, description: `**${v.quest}**\n\n${v.bar}\n${v.statusText}`, color: v.color, footer: v.footer });
 }
 
+/** Données du canvas « quête commune » (vraie barre de progression). */
+export function commonCanvasInput(day: number): CommonCanvasInput {
+    const def = COMMON_QUESTS[day - 1];
+    const v = commonView(day);
+    return {
+        day, days: NOEL_DAYS, title: def.title, value: metricValue(def, day), goal: def.goal, unit: def.unit, mode: def.mode,
+        status: v.status, statuses: dayStatuses(), yellow: yellowStars(),
+    };
+}
+
+/** Container + image du jour : canvas, avec repli texte si le rendu échoue. */
+export async function commonMessage(day: number): Promise<{ container: ReturnType<typeof card>; files?: AttachmentBuilder[] }> {
+    const v = commonView(day);
+    try {
+        const png = await renderNoelCommon(commonCanvasInput(day));
+        return {
+            container: card({ image: 'quete-commune.png', imageAlt: `${v.title} — ${v.quest}. ${v.statusText}`, color: v.color, footer: v.footer }),
+            files: [new AttachmentBuilder(png, { name: 'quete-commune.png' })],
+        };
+    } catch (e) {
+        logger.warn(`[noel] canvas quête commune : ${(e as Error).message}`);
+        return { container: renderCommonCard(day) };
+    }
+}
+
 // ═══════════════════════════ Distribution du 25 décembre ═══════════════════════════
 
 export function lootToText(l: Loot): string {
@@ -457,9 +484,15 @@ async function refreshCommonMessage(client: Client, day: number): Promise<void> 
     try {
         if (row.message_id) {
             const msg = await (ch as unknown as import('discord.js').TextChannel).messages.fetch(row.message_id).catch(() => null);
-            if (msg) { await msg.edit(v2Edit(renderCommonCard(day)) as never); lastRendered.set(day, content); return; }
+            if (msg) {
+                const { container, files } = await commonMessage(day);
+                await msg.edit(v2Edit(container, { files }) as never);
+                lastRendered.set(day, content);
+                return;
+            }
         }
-        const sent = await sendSafe(client, channelId, v2(renderCommonCard(day)));
+        const { container, files } = await commonMessage(day);
+        const sent = await sendSafe(client, channelId, v2(container, { files }));
         if (sent) {
             db.prepare('UPDATE noel_common SET message_id = ? WHERE day = ?').run(sent.id, day);
             lastRendered.set(day, content);

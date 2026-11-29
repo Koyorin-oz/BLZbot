@@ -8,12 +8,14 @@
  */
 import {
     ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ContainerBuilder, MediaGalleryBuilder, MessageActionRowComponentBuilder,
-    MessageFlags, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder,
+    MessageFlags, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder,
 } from 'discord.js';
 
 export const COLORS = {
     main: 0x5865f2, ok: 0x57f287, warn: 0xfee75c, error: 0xed4245, noel: 0xc0392b, group: 0x3ba7a0, gold: 0xf1c40f, grey: 0x2b2d31,
 } as const;
+
+export const hexToInt = (hex: string): number => parseInt(hex.replace('#', ''), 16);
 
 export interface CardField { name: string; value: string }
 
@@ -25,6 +27,10 @@ export interface CardOptions {
     footer?: string;
     /** Nom d'une pièce jointe (`profil.png`) à afficher dans le container. */
     image?: string;
+    /** Texte alternatif de l'image (accessibilité / lecteurs d'écran). */
+    imageAlt?: string;
+    /** Lignes « texte + bouton » : le bouton est affiché À CÔTÉ du texte (accessoire de section). */
+    sections?: Array<{ text: string; button: ButtonBuilder }>;
     rows?: Array<ActionRowBuilder<MessageActionRowComponentBuilder>>;
 }
 
@@ -40,7 +46,18 @@ export function card(opts: CardOptions): ContainerBuilder {
     const head = [opts.title ? `## ${opts.title}` : '', opts.description ?? ''].filter(Boolean).join('\n');
     if (head) c.addTextDisplayComponents(text(head));
     if (opts.image) {
-        c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems((i) => i.setURL(`attachment://${opts.image}`)));
+        c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems((i) => {
+            i.setURL(`attachment://${opts.image}`);
+            if (opts.imageAlt) i.setDescription(opts.imageAlt.slice(0, 1000));
+            return i;
+        }));
+    }
+    if (opts.sections?.length) {
+        c.addSeparatorComponents(separator());
+        opts.sections.forEach((sec, idx) => {
+            c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(text(sec.text)).setButtonAccessory(sec.button));
+            if (idx < opts.sections!.length - 1) c.addSeparatorComponents(separator());
+        });
     }
     if (opts.fields?.length) {
         c.addSeparatorComponents(separator());
@@ -68,6 +85,8 @@ export interface V2Payload {
     components: ContainerBuilder[];
     flags: number;
     files?: AttachmentBuilder[];
+    /** Présent à l'édition avec nouvelle image : retire les anciennes pièces jointes. */
+    attachments?: never[];
     allowedMentions: { users?: string[]; parse?: never[] };
 }
 
@@ -84,7 +103,9 @@ export function v2(containers: ContainerBuilder | ContainerBuilder[], opts: V2Op
 
 /** Variante pour `interaction.update()` / `message.edit()` : on ne rejoue pas Ephemeral (déjà porté par le message). */
 export function v2Edit(containers: ContainerBuilder | ContainerBuilder[], opts: Omit<V2Options, 'ephemeral'> = {}): V2Payload {
-    return v2(containers, { ...opts, ephemeral: false });
+    const payload = v2(containers, { ...opts, ephemeral: false });
+    // Nouvelle image à l'édition : on remplace les anciennes pièces jointes (sinon elles s'accumulent).
+    return { ...payload, attachments: [] };
 }
 
 /** Raccourcis courants. */

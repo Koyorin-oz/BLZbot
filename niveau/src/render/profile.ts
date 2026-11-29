@@ -7,7 +7,8 @@ import { INDIVIDUAL_BY_KEY } from '../services/noel/config';
 import { effectiveStreak } from '../services/streak';
 import type { UserRow } from '../services/users';
 import { fmt } from '../utils/time';
-import { FONT, assetPath, drawRankEmblem, ensureFonts, fitText, hasAsset, roundRect } from './common';
+import { FONT, drawRankEmblem, ensureFonts, fitText, roundRect } from './common';
+import { drawBackground, drawIcon } from './theme';
 
 const W = 1000, H = 560;
 
@@ -31,20 +32,8 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
     const ctx = canvas.getContext('2d');
     const rank = RANKS[p.user.rank_index];
 
-    // Fond
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#12141f');
-    bg.addColorStop(1, '#1d2036');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-    if (hasAsset('blz_bg.png')) {
-        try {
-            const img = await loadImage(assetPath('blz_bg.png'));
-            ctx.globalAlpha = 0.18;
-            ctx.drawImage(img, 0, 0, W, H);
-            ctx.globalAlpha = 1;
-        } catch { /* fond décoratif facultatif */ }
-    }
+    // Fond : slug « bg-profile » (ou l'ancien blz_bg.png), sinon dégradé
+    await drawBackground(ctx, W, H, 'bg-profile', ['#12141f', '#1d2036'], 0.45);
     const accent = ctx.createLinearGradient(0, 0, W, 0);
     accent.addColorStop(0, rank.color);
     accent.addColorStop(1, '#00000000');
@@ -76,12 +65,13 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
     const streak = effectiveStreak(p.user);
     ctx.font = FONT(22);
     ctx.fillStyle = '#ffb347';
-    ctx.fillText(`Streak : ${streak} jour${streak > 1 ? 's' : ''}`, 207, 140);
+    const hasFlame = await drawIcon(ctx, 'icon-streak', 219, 132, 30);
+    ctx.fillText(`Streak : ${streak} jour${streak > 1 ? 's' : ''}`, hasFlame ? 240 : 207, 140);
     ctx.fillStyle = '#b8bfdc';
     ctx.fillText(`Record : ${p.user.streak_record} jour${p.user.streak_record > 1 ? 's' : ''}`, 207, 172);
 
     // ── Haut droite : emblème + nom du rang ──
-    drawRankEmblem(ctx, 830, 112, 120, rank.color, rank.name.slice(0, 1));
+    await drawRankEmblem(ctx, 830, 112, 120, { key: rank.key, color: rank.color, name: rank.name });
     ctx.textAlign = 'center';
     ctx.fillStyle = rank.color;
     ctx.font = FONT(30, true);
@@ -157,9 +147,13 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
             ctx.fillText('+', x + w / 2, y + 68);
             continue;
         }
-        ctx.fillStyle = '#ffd166';
-        ctx.font = FONT(30, true);
-        ctx.fillText('★', x + w / 2, y + 40);
+        const slug = key.startsWith('noel:') ? `ach-${key.slice(5)}` : `rarity-${QUEST_BY_KEY.get(key)?.rarity ?? 'commune'}`;
+        const drawn = await drawIcon(ctx, slug, x + w / 2, y + 30, 40);
+        if (!drawn) {
+            ctx.fillStyle = '#ffd166';
+            ctx.font = FONT(30, true);
+            ctx.fillText('★', x + w / 2, y + 40);
+        }
         ctx.fillStyle = '#ffffff';
         ctx.font = FONT(14);
         const words = achievementTitle(key).replace(/[^\p{L}\p{N}\s’'.,-]/gu, '').replace(/\s+/g, ' ').trim().split(' ');

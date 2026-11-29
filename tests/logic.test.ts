@@ -179,13 +179,14 @@ function assertV2(payload: { components: Array<{ toJSON(): unknown }>; flags: nu
     assert.ok(text <= 4000, `${label} : ${text} caractères de texte (max 4000)`);
 }
 
-test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp Voice', () => {
+test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp Voice', async () => {
     const ui = require('../niveau/src/ui/containers') as typeof import('../niveau/src/ui/containers');
     const prof = require('../niveau/src/commands/core/profil') as typeof import('../niveau/src/commands/core/profil');
     const panel = require('../niveau/src/services/tempvoice/panel') as typeof import('../niveau/src/services/tempvoice/panel');
     users.getUser('v1', 'v1');
     users.setColumns('v1', { rank_index: 2, level: 30, xp: 250 });
-    assertV2(ui.v2(prof.questsView('v1', 'Test', true)), 'quêtes');
+    const q = await prof.questsView('v1', 'Test', true);
+    assertV2(ui.v2(q.container, { files: q.files }), 'quêtes');
     assertV2(ui.v2(prof.achievementsView('v1', 'Test', true)), 'succès');
     assertV2(ui.v2(prof.rankView('v1')), 'rang');
     assertV2(ui.ok('ok'), 'ok');
@@ -198,3 +199,60 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
     } as never;
     assertV2(ui.v2(panel.panelCard(fake, 'owner')), 'panneau Temp Voice');
 });
+
+// ───────────── Canvas ─────────────
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+const isPng = (b: Buffer): boolean => b.subarray(0, 4).equals(PNG);
+
+test('Canvas : tous les rendus produisent un PNG (sans aucun asset fourni)', async () => {
+    const noelR = require('../niveau/src/render/noel') as typeof import('../niveau/src/render/noel');
+    const shopR = require('../niveau/src/render/shop') as typeof import('../niveau/src/render/shop');
+    const lbR = require('../niveau/src/render/leaderboard') as typeof import('../niveau/src/render/leaderboard');
+    const grpR = require('../niveau/src/render/group') as typeof import('../niveau/src/render/group');
+    const annR = require('../niveau/src/render/announce') as typeof import('../niveau/src/render/announce');
+    const qR = require('../niveau/src/render/quests') as typeof import('../niveau/src/render/quests');
+    const statuses = Array<import('../niveau/src/render/noel').DayStatus>(24).fill('future');
+    const emblem = { key: 'or', color: '#FFD700', name: 'Or' };
+    const out = await Promise.all([
+        noelR.renderNoelCommon({ day: 1, days: 24, title: 'Envoyer 500 messages', value: 120, goal: 500, unit: 'messages', mode: 'reach', status: 'open', statuses, yellow: 0 }),
+        noelR.renderNoelCommon({ day: 14, days: 24, title: 'Moins de 5 messages vocaux', value: 9, goal: 5, unit: 'messages vocaux', mode: 'limit', status: 'failed', statuses, yellow: 0 }),
+        noelR.renderNoelCommon({ day: 16, days: 24, title: 'Réactions', value: 31.5, goal: 30, unit: '%', mode: 'final', status: 'success', statuses, yellow: 1 }),
+        noelR.renderSleigh({ yellow: 24, days: 24, statuses, mine: 3, projected: 3, totalRed: 10 }),
+        noelR.renderNoelQuests({ red: 0, slots: [{ title: 'Quête', progress: 0, goal: 10, starss: 5000, red: 1 }], achievements: [{ slug: 'ach-msg50', label: 'x', owned: false }] }),
+        shopR.renderShop(0, [{ slug: 'icon-boost-xp', name: 'Boost X2 XP', price: 50_000, state: 'poor', detail: 'x' }]),
+        lbR.renderLeaderboard({ title: 'Test', accent: '#fff', rows: [] }),
+        lbR.renderLeaderboard({ title: 'Test', accent: '#fff', rows: [{ name: 'A', value: '1', ratio: 1 }] }),
+        grpR.renderGroup({ name: 'G', level: 0, maxLevel: 50, into: 0, next: 100, totalTp: 0, bonusPct: 0, members: [{ name: 'A', tp: 0, owner: true }] }),
+        annR.renderLevelUp({ name: 'A', level: 3, ratio: 0.5, blocked: false, rank: emblem }),
+        annR.renderRankUp({ name: 'A', rank: emblem }),
+        qR.renderQuests({ name: 'A', totalPct: 0, totalDone: 0, total: 44, rows: [] }),
+    ]);
+    out.forEach((b, i) => assert.ok(isPng(b), `rendu #${i} n'est pas un PNG`));
+});
+
+test('Boutique : bouton d’achat désactivé si fonds insuffisants ou en recharge', async () => {
+    const shop = require('../niveau/src/commands/core/boutique') as typeof import('../niveau/src/commands/core/boutique');
+    const eco2 = eco;
+    assert.equal(shop.shopState(0, 0), 'poor');
+    assert.equal(shop.shopState(50_000, 0), 'ready');
+    assert.equal(shop.shopState(1_000_000, Date.now()), 'cooldown');
+    users.getUser('sh1', 'sh1');
+    users.setColumns('sh1', { starss: 10 });
+    const view = await shop.shopView('sh1');
+    const json = view.container.toJSON() as unknown as { components: RawComponent[] };
+    const buttons: Array<{ disabled?: boolean }> = [];
+    const walk = (c: RawComponent & { disabled?: boolean }): void => { if (c.type === 2) buttons.push(c); c.components?.forEach(walk); if (c.accessory) walk(c.accessory as never); };
+    json.components.forEach(walk);
+    assert.equal(buttons.length, 2);
+    assert.ok(buttons.every((b) => b.disabled === true), 'les 2 boutons doivent être désactivés (10 starss)');
+    eco2.grantStarss('sh1', 200_000);
+    const view2 = await shop.shopView('sh1');
+    const buttons2: Array<{ disabled?: boolean }> = [];
+    const walk2 = (c: RawComponent & { disabled?: boolean }): void => { if (c.type === 2) buttons2.push(c); c.components?.forEach(walk2); if (c.accessory) walk2(c.accessory as never); };
+    (view2.container.toJSON() as unknown as { components: RawComponent[] }).components.forEach(walk2);
+    assert.ok(buttons2.every((b) => !b.disabled), 'les 2 boutons doivent être actifs avec 200 010 starss');
+    assertV2(ui_v2(view2.container), 'boutique');
+});
+function ui_v2(c: import('discord.js').ContainerBuilder): { components: Array<{ toJSON(): unknown }>; flags: number } {
+    return (require('../niveau/src/ui/containers') as typeof import('../niveau/src/ui/containers')).v2(c, { ephemeral: true });
+}

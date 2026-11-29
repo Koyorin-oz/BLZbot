@@ -5,8 +5,7 @@ import {
 } from '../../services/groups';
 import { getUser } from '../../services/users';
 import { COLORS, card, fail, ok, row, v2, v2Edit } from '../../ui/containers';
-import { progressBar } from '../../utils/discord';
-import { fmt } from '../../utils/time';
+import { groupViewFor } from '../core/profil';
 
 const PREFIX = 'grp:';
 const INVITE_TTL_MS = 10 * 60_000;
@@ -71,15 +70,10 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
         }
         case 'info': {
             const target = interaction.options.getUser('membre') ?? interaction.user;
-            const g = getGroupOfUser(target.id);
-            if (!g) { await reply(fail(target.id === uid ? 'Tu n’es dans aucun groupe. Crée-en un avec `/groupe creer` !' : 'Ce joueur n’est dans aucun groupe.')); return; }
-            const info = getGroupInfo(g.id)!;
-            await reply(v2(card({
-                title: `👥 ${info.name} — niveau ${info.level}`,
-                description: `${progressBar(info.next ? info.into / info.next : 1, 16)} ${info.next ? `${fmt(info.into)} / ${fmt(info.next)} TP` : 'Niveau maximum !'}\nTotal : **${fmt(info.totalTp)} TP** · Bonus : **+${info.level} %** XP et starss`,
-                color: COLORS.group,
-                fields: [{ name: `Membres (${info.members.length}/${MAX_GROUP_SIZE})`, value: info.members.map((m) => `${m.user_id === info.owner_id ? '👑 Créateur' : '• Membre'} — <@${m.user_id}> : **${fmt(m.tp)} TP**`).join('\n') }],
-            })));
+            if (!getGroupOfUser(target.id)) { await reply(fail(target.id === uid ? 'Tu n’es dans aucun groupe. Crée-en un avec `/groupe creer` !' : 'Ce joueur n’est dans aucun groupe.')); return; }
+            await interaction.deferReply();
+            const { container, files } = await groupViewFor(interaction.client, target.id);
+            await interaction.editReply(v2(container, { files }) as never);
         }
     }
 }

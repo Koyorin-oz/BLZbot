@@ -28,3 +28,13 @@ export const progressBar = (ratio: number, size = 12): string => {
     const filled = Math.round(r * size);
     return `${'▰'.repeat(filled)}${'▱'.repeat(size - filled)}`;
 };
+
+/** URL d'avatar (png 128) de plusieurs utilisateurs, récupérés en parallèle ; null si introuvable. */
+export async function userAvatars(client: Client, ids: string[]): Promise<Map<string, string | null>> {
+    const out = new Map<string, string | null>();
+    await Promise.all([...new Set(ids)].map(async (id) => {
+        const user = await client.users.fetch(id).catch(() => null);
+        out.set(id, user ? user.displayAvatarURL({ extension: 'png', size: 128 }) : null);
+    }));
+    return out;
+}

@@ -15,7 +15,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
         return;
     }
     const res = openCalendar(uid);
-    const png = renderCalendar(currentDay(), calendarOpenedDays(uid));
+    const png = await renderCalendar(currentDay(), calendarOpenedDays(uid));
     await interaction.reply(v2(card({
         title: '🎁 Calendrier de l’Avent',
         description: res.ok ? `**Jour ${res.day}** : tu gagnes **${res.text}** !` : '📅 Tu as déjà ouvert la case d’aujourd’hui. Reviens demain !',

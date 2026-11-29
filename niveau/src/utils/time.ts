@@ -35,3 +35,11 @@ export function diffDays(a: string, b: string): number {
 }
 
 export const fmt = (n: number): string => Math.floor(n).toLocaleString('fr-FR');
+
+/** 8 400 000 ms -> « 2 h 20 » ; 2 520 000 -> « 42 min » ; < 1 min -> « moins d'1 min ». */
+export function fmtDuration(ms: number): string {
+    const total = Math.max(0, Math.round(ms / 60_000));
+    if (total < 1) return 'moins d’1 min';
+    const h = Math.floor(total / 60), m = total % 60;
+    return h ? `${h} h${m ? ` ${String(m).padStart(2, '0')}` : ''}` : `${m} min`;
+}

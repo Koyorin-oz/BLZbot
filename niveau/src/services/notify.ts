@@ -5,7 +5,12 @@ import { RANKS } from '../config/ranks';
 import { bus } from './bus';
 import { QUEST_BY_KEY } from './quests/definitions';
 import { findUser } from './users';
-import { COLORS, card, v2 } from '../ui/containers';
+import { AttachmentBuilder } from 'discord.js';
+import { renderLevelUp, renderRankUp } from '../render/announce';
+import { COLORS, card, hexToInt, v2 } from '../ui/containers';
+import { isBlocked } from './progression';
+import { xpCostOfLevel } from '../config/ranks';
+import logger = require('../utils/logger');
 import { sendSafe } from '../utils/discord';
 import { syncRankRole, targetGuildIds } from './roles';
 
@@ -14,13 +19,33 @@ async function send(client: Client, channelId: string | null, text: string, colo
     await sendSafe(client, channelId, v2(card({ description: text, color })) as never);
 }
 
+/** Annonce en image (canvas) ; repli texte si le rendu ou l'envoi de l'image échoue. */
+async function announce(client: Client, userId: string, kind: 'level' | 'rank', value: number): Promise<void> {
+    const channelId = kind === 'level' ? env.channels.levelUp : env.channels.rankUp;
+    if (!channelId) return;
+    const u = findUser(userId);
+    if (!u) return;
+    const rank = RANKS[kind === 'rank' ? value : u.rank_index];
+    const discordUser = await client.users.fetch(userId).catch(() => null);
+    const name = discordUser?.globalName ?? discordUser?.username ?? u.username;
+    const base = { name, avatarUrl: discordUser?.displayAvatarURL({ extension: 'png', size: 128 }), rank: { key: rank.key, color: rank.color, name: rank.name } };
+    try {
+        const png = kind === 'level'
+            ? await renderLevelUp({ ...base, level: value, ratio: Math.min(1, u.xp / xpCostOfLevel(u.level + 1)), blocked: isBlocked(u) })
+            : await renderRankUp(base);
+        const alt = kind === 'level' ? `${name} passe niveau ${value}` : `${name} accède au rang ${rank.name}`;
+        await sendSafe(client, channelId, v2(card({ image: 'annonce.png', imageAlt: alt, color: hexToInt(rank.color), footer: `<@${userId}>` }), { files: [new AttachmentBuilder(png, { name: 'annonce.png' })] }));
+    } catch (e) {
+        logger.warn(`[notify] annonce en image impossible : ${(e as Error).message}`);
+        await send(client, channelId, kind === 'level' ? `⬆️ <@${userId}> passe **niveau ${value}** !` : `🏆 <@${userId}> accède au rang **${rank.name}** !`, kind === 'level' ? COLORS.ok : COLORS.gold);
+    }
+}
+
 /** Branche les notifications (niveau / rang / quête) et la synchro des rôles de rang. */
 export function initNotifications(client: Client): void {
-    bus.onT('levelUp', ({ userId, level }) => {
-        void send(client, env.channels.levelUp, `⬆️ <@${userId}> passe **niveau ${level}** !`, COLORS.ok);
-    });
+    bus.onT('levelUp', ({ userId, level }) => { void announce(client, userId, 'level', level); });
     bus.onT('rankUp', ({ userId, rankIndex }) => {
-        void send(client, env.channels.rankUp, `🏆 <@${userId}> accède au rang **${RANKS[rankIndex].name}** !`, COLORS.gold);
+        void announce(client, userId, 'rank', rankIndex);
         void (async () => {
             for (const gid of targetGuildIds(client)) {
                 const member = await client.guilds.cache.get(gid)?.members.fetch(userId).catch(() => null);

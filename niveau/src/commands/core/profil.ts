@@ -13,8 +13,10 @@ import { getAchievements } from '../../services/noel/service';
 import { getUser, setColumns } from '../../services/users';
 import { renderProfile, achievementTitle } from '../../render/profile';
 import { renderRankMap } from '../../render/rankmap';
+import { renderQuests } from '../../render/quests';
+import { renderGroup } from '../../render/group';
 import { COLORS, card, fail, row, v2, v2Edit } from '../../ui/containers';
-import { progressBar } from '../../utils/discord';
+import { progressBar, userAvatars } from '../../utils/discord';
 import { fmt } from '../../utils/time';
 import { hexToInt, money } from '../_shared';
 
@@ -74,7 +76,7 @@ function fmtProgress(def: QuestDef, p: number): string {
 }
 const rewardText = (def: QuestDef): string => (def.reward.starss ? money(def.reward.starss) : `${fmt(def.reward.xp ?? 0)} XP`);
 
-export function questsView(targetId: string, name: string, canReroll: boolean, notice?: string) {
+export async function questsView(targetId: string, name: string, canReroll: boolean, notice?: string) {
     const stats = getQuestStats(targetId);
     const active = getActiveQuests(targetId);
     const rows: Array<ActionRowBuilder<ButtonBuilder>> = [];
@@ -87,24 +89,31 @@ export function questsView(targetId: string, name: string, canReroll: boolean, n
                 .setStyle(ButtonStyle.Secondary))));
         }
     }
-    return card({
-        title: `📜 Quêtes de ${name}`,
-        description: `${notice ? `${notice}\n\n` : ''}${progressBar(stats.totalPct / 100, 16)} **${stats.totalPct.toFixed(1)} %** des quêtes terminées`,
-        color: COLORS.main,
-        fields: RARITIES.map((r) => {
+    const png = await renderQuests({
+        name,
+        totalPct: stats.totalPct,
+        totalDone: RARITIES.reduce((n, r) => n + stats.byRarity[r].done, 0),
+        total: RARITIES.reduce((n, r) => n + stats.byRarity[r].total, 0),
+        rows: RARITIES.map((r) => {
             const meta = RARITY_META[r];
-            const s = stats.byRarity[r];
+            const s2 = stats.byRarity[r];
             const a = active[r];
             return {
-                name: `${meta.emoji} ${meta.label} — ${s.done}/${s.total} (${((s.done / s.total) * 100).toFixed(0)} %)`,
-                value: a
-                    ? `${a.def.title}\n${progressBar(Math.min(1, a.progress / a.def.goal), 12)} ${fmtProgress(a.def, a.progress)} · 🎁 ${rewardText(a.def)}`
-                    : '✅ Toutes les quêtes de cette rareté sont terminées !',
+                rarity: r, label: meta.label, color: ({ commune: '#9CA3AF', rare: '#3B82F6', epique: '#A855F7', legendaire: '#F59E0B', mythique: '#EF4444', star: '#FACC15' } as Record<string, string>)[r],
+                title: a?.def.title ?? null, progress: a?.progress ?? 0, goal: a?.def.goal ?? 1,
+                progressText: a ? fmtProgress(a.def, a.progress) : '', rewardText: a ? rewardText(a.def) : '', done: s2.done, total: s2.total,
             };
         }),
-        footer: canReroll ? `Changer une quête coûte ${fmt(REROLL_PRICE)} starss et efface sa progression.` : undefined,
-        rows,
     });
+    const alt = RARITIES.map((r) => `${RARITY_META[r].label} : ${active[r] ? `${active[r]!.def.title} (${fmtProgress(active[r]!.def, active[r]!.progress)})` : 'terminée'}`).join(' ; ');
+    return {
+        container: card({
+            image: 'quetes.png', imageAlt: `Quêtes de ${name} — ${stats.totalPct.toFixed(1)} % terminées. ${alt}`,
+            description: notice, color: COLORS.main, rows,
+            footer: canReroll ? `Changer une quête coûte ${fmt(REROLL_PRICE)} starss et efface sa progression.` : undefined,
+        }),
+        files: [new AttachmentBuilder(png, { name: 'quetes.png' })],
+    };
 }
 
 interface OwnedAchievement { key: string; title: string }
@@ -169,16 +178,23 @@ export function rankView(userId: string) {
     });
 }
 
-function groupView(targetId: string) {
+export async function groupViewFor(client: import('discord.js').Client, targetId: string) {
     const g = getGroupOfUser(targetId);
-    if (!g) return card({ description: '👥 Ce joueur n’est dans aucun groupe.', color: COLORS.grey });
+    if (!g) return { container: card({ description: '👥 Ce joueur n’est dans aucun groupe.', color: COLORS.grey }), files: undefined };
     const info = getGroupInfo(g.id)!;
-    return card({
-        title: `👥 ${info.name} — niveau ${info.level}`,
-        description: `${progressBar(info.next ? info.into / info.next : 1, 16)} ${info.next ? `${fmt(info.into)} / ${fmt(info.next)} TP` : 'Niveau maximum !'}\nTotal : **${fmt(info.totalTp)} TP** · Bonus : **+${info.level} %** XP et starss`,
-        color: COLORS.group,
-        fields: [{ name: 'Membres', value: info.members.map((m) => `${m.user_id === info.owner_id ? '👑 Créateur' : '• Membre'} — <@${m.user_id}> : **${fmt(m.tp)} TP**`).join('\n') }],
+    const avatars = await userAvatars(client, info.members.map((m) => m.user_id));
+    const png = await renderGroup({
+        name: info.name, level: info.level, maxLevel: 50, into: info.into, next: info.next, totalTp: info.totalTp, bonusPct: info.level,
+        members: info.members.map((m) => ({ name: m.username, tp: m.tp, owner: m.user_id === info.owner_id, avatarUrl: avatars.get(m.user_id) })),
     });
+    return {
+        container: card({
+            image: 'groupe.png', color: COLORS.group,
+            imageAlt: `Groupe ${info.name}, niveau ${info.level}, ${fmt(info.totalTp)} TP. Membres : ${info.members.map((m) => `${m.username} (${fmt(m.tp)} TP)`).join(', ')}`,
+            footer: info.members.map((m) => `<@${m.user_id}>`).join(' · '),
+        }),
+        files: [new AttachmentBuilder(png, { name: 'groupe.png' })],
+    };
 }
 
 export const componentPrefixes = [PREFIX];
@@ -200,12 +216,23 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
     if (!interaction.isButton()) return;
 
     switch (action) {
-        case 'quests': await interaction.reply(v2(questsView(targetId, name, self), eph) as never); return;
+        case 'quests': {
+            await interaction.deferReply({ flags: 64 });
+            const { container, files } = await questsView(targetId, name, self);
+            await interaction.editReply(v2(container, { files }) as never);
+            return;
+        }
         case 'ach': await interaction.reply(v2(achievementsView(targetId, name, self), eph) as never); return;
-        case 'group': await interaction.reply(v2(groupView(targetId), eph) as never); return;
+        case 'group': {
+            await interaction.deferReply({ flags: 64 });
+            const { container, files } = await groupViewFor(interaction.client, targetId);
+            await interaction.editReply(v2(container, { files }) as never);
+            return;
+        }
         case 'map': {
-            const png = renderRankMap(getUser(interaction.user.id).rank_index);
-            await interaction.reply(v2(card({ title: '🗺️ Carte des rangs', image: 'rangs.png', color: COLORS.main }), { ...eph, files: [new AttachmentBuilder(png, { name: 'rangs.png' })] }) as never);
+            await interaction.deferReply({ flags: 64 });
+            const png = await renderRankMap(getUser(interaction.user.id).rank_index);
+            await interaction.editReply(v2(card({ title: '🗺️ Carte des rangs', image: 'rangs.png', imageAlt: 'Carte de tous les rangs, niveaux et conditions de passage', color: COLORS.main }), { files: [new AttachmentBuilder(png, { name: 'rangs.png' })] }) as never);
             return;
         }
         case 'rank': await interaction.reply(v2(rankView(interaction.user.id), eph) as never); return;
@@ -228,7 +255,9 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
                 await interaction.reply(fail(msg) as never);
                 return;
             }
-            await interaction.update(v2Edit(questsView(targetId, name, true, `🔁 Nouvelle quête : **${r.def.title}**`)) as never);
+            await interaction.deferUpdate();
+            const { container, files } = await questsView(targetId, name, true, `🔁 Nouvelle quête : **${r.def.title}**`);
+            await interaction.editReply(v2Edit(container, { files }) as never);
             return;
         }
     }
