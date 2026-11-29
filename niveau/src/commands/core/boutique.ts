@@ -50,21 +50,19 @@ export async function shopView(userId: string, notice?: string) {
     });
     return {
         container: card({
-            image: 'boutique.png',
             imageAlt: `Boutique — solde ${fmt(u.starss)} starss. ${items.map((i) => `${i.name} : ${i.detail}`).join(' ; ')}`,
             description: notice,
             sections,
             footer: 'Chaque boost est achetable une fois toutes les 3 h. Le bonus de groupe se cumule avec le boost.',
             color: COLORS.warn,
         }),
-        files: [new AttachmentBuilder(png, { name: 'boutique.png' })],
     };
 }
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
     getUser(interaction.user.id, interaction.user.username);
-    const { container, files } = await shopView(interaction.user.id);
-    await interaction.reply(v2(container, { ephemeral: true, files }) as never);
+    const { container } = await shopView(interaction.user.id);
+    await interaction.reply(v2(container, { ephemeral: true }) as never);
 }
 
 export const componentPrefixes = [PREFIX];
@@ -77,6 +75,6 @@ export async function handleComponent(interaction: ButtonInteraction): Promise<v
     if (res.ok) notice = `✅ Boost X2 ${kind === 'xp' ? 'XP' : 'starss'} activé pour 1 heure !`;
     else if (res.reason === 'cooldown') notice = `⏳ Tu pourras racheter ce boost dans ${fmtDuration(res.retryAt - Date.now())}.`;
     else notice = `❌ Il te manque **${fmt(res.missing)} starss**.`;
-    const { container, files } = await shopView(interaction.user.id, notice);
-    await interaction.editReply(v2Edit(container, { files }) as never);
+    const { container } = await shopView(interaction.user.id, notice);
+    await interaction.editReply(v2Edit(container) as never);
 }
