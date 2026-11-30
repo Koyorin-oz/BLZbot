@@ -2,7 +2,7 @@
 import db from '../database/database';
 import { getUser, addToColumn, setColumns } from './users';
 
-export const PAY_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+export const PAY_COOLDOWN_MS = 30 * 60 * 1000;
 export const BOOST_PRICE = 50_000;
 export const BOOST_DURATION_MS = 60 * 60 * 1000;
 export const BOOST_BUY_COOLDOWN_MS = 3 * 60 * 60 * 1000;

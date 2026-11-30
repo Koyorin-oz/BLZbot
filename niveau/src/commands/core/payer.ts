@@ -7,7 +7,7 @@ import { money, ts } from '../_shared';
 
 export const data = new SlashCommandBuilder()
     .setName('payer')
-    .setDescription('Envoie des starss à un membre (une fois toutes les 6 h).')
+    .setDescription('Envoie des starss à un membre (une fois toutes les 30 min).')
     .addUserOption((o) => o.setName('membre').setDescription('Le destinataire').setRequired(true))
     .addIntegerOption((o) => o.setName('montant').setDescription('Montant en starss').setMinValue(1).setRequired(true));
 
@@ -24,7 +24,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
     }
     const messages = { self: 'Tu ne peux pas te payer toi-même.', amount: 'Montant invalide.', funds: 'Tu n’as pas assez de starss.' } as const;
     const text = res.reason === 'cooldown'
-        ? `⏳ /payer est limité à une fois toutes les ${PAY_COOLDOWN_MS / 3_600_000} h — prochain paiement ${ts(res.retryAt)}.`
+        ? `⏳ /payer est limité à une fois toutes les ${PAY_COOLDOWN_MS / 60_000} min — prochain paiement ${ts(res.retryAt)}.`
         : messages[res.reason];
     await interaction.reply(fail(text) as never);
 }
