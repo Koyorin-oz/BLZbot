@@ -30,7 +30,7 @@ const m = (day: number, title: string, metric: CommonMetric, goal: number, unit:
     ({ day, title, metric, goal, mode, unit });
 
 export const COMMON_QUESTS: CommonQuestDef[] = [
-    m(1, 'Envoyer 500 messages dans le serveur', 'messages', 500, 'messages'),
+    m(1, 'Envoyer 200 messages dans le serveur', 'messages', 200, 'messages'),
     m(2, '100 personnes doivent ouvrir leur calendrier du jour', 'calendar_opens', 100, 'personnes'),
     m(3, 'Garder une vocale de plus de 4h d’affilée', 'voice_session_min', 4 * 60 + 1, 'min'),
     m(4, 'Le général ne doit contenir que des messages vocaux pendant au moins 30 minutes', 'general_voice_only', 30, 'min'),
