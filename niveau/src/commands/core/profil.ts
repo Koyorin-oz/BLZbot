@@ -16,7 +16,7 @@ import { renderRankMap } from '../../render/rankmap';
 import { renderQuests } from '../../render/quests';
 import { renderGroup } from '../../render/group';
 import { COLORS, card, fail, row, v2, v2Edit } from '../../ui/containers';
-import { progressBar, userAvatars } from '../../utils/discord';
+import { userAvatars } from '../../utils/discord';
 import { fmt } from '../../utils/time';
 import { hexToInt, money } from '../_shared';
 

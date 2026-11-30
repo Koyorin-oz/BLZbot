@@ -7,7 +7,6 @@ import {
 } from '../../services/noel/service';
 import { getUser } from '../../services/users';
 import { COLORS, card, fail, v2 } from '../../ui/containers';
-import { progressBar } from '../../utils/discord';
 import { fmt } from '../../utils/time';
 
 export const data = new SlashCommandBuilder()
@@ -29,7 +28,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
         let today = '';
         if (isEventActive()) {
             const def = COMMON_QUESTS[day - 1];
-            today = `**Quête commune du jour (${day}/${NOEL_DAYS})** — ${def.title}\n${progressBar(Math.min(1, metricValue(def, day) / def.goal), 12)} **${fmt(metricValue(def, day))}** / ${def.mode === 'limit' ? `moins de ${fmt(def.goal)}` : fmt(def.goal)} ${def.unit}`;
+            today = `**Quête commune du jour (${day}/${NOEL_DAYS})** — ${def.title}\n**${fmt(metricValue(def, day))}** / ${def.mode === 'limit' ? `moins de ${fmt(def.goal)}` : fmt(def.goal)} ${def.unit}`;
         }
         await interaction.editReply(v2(card({
             image: 'traineau.png',
