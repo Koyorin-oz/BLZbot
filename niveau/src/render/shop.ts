@@ -28,7 +28,7 @@ export async function renderShop(balance: number, items: ShopItemInput[]): Promi
     const W = 1000, H = 440;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    await drawBackground(ctx, W, H, 'bg-shop', ['#1b1f3a', '#2a1740'], 0.4);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
 
     text(ctx, 'BOUTIQUE', 50, 62, { size: 38, title: true });
     // Solde

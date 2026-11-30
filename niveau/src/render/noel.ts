@@ -108,44 +108,113 @@ function drawVectorSleigh(ctx: import('canvas').CanvasRenderingContext2D, x: num
     ctx.translate(x, y);
     ctx.scale(k, k);
     ctx.globalAlpha = 0.45 + 0.55 * repair;
-    // patins
-    ctx.strokeStyle = warm ? '#e8c36a' : '#8a8f9c';
-    ctx.lineWidth = 14;
+
+    // Patins courbes et leurs supports.
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#241014';
+    ctx.lineWidth = 22;
     ctx.beginPath();
-    ctx.moveTo(40, 230); ctx.lineTo(520, 230);
-    ctx.quadraticCurveTo(590, 230, 570, 150);
+    ctx.moveTo(38, 282); ctx.lineTo(495, 282);
+    ctx.bezierCurveTo(568, 282, 588, 244, 560, 198);
     ctx.stroke();
-    // corps
-    const g = ctx.createLinearGradient(0, 100, 0, 230);
-    g.addColorStop(0, warm ? '#e74c3c' : '#7b3a36');
-    g.addColorStop(1, warm ? '#8e1b12' : '#4a2623');
+    ctx.strokeStyle = warm ? '#f5d477' : '#9a7b72';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(38, 274); ctx.lineTo(495, 274);
+    ctx.bezierCurveTo(556, 274, 570, 244, 542, 205);
+    ctx.stroke();
+    ctx.strokeStyle = '#d1aa55';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(156, 258); ctx.lineTo(166, 218);
+    ctx.moveTo(420, 260); ctx.lineTo(432, 216);
+    ctx.stroke();
+
+    // Coque rouge bordée d'or.
+    const g = ctx.createLinearGradient(0, 126, 0, 236);
+    g.addColorStop(0, warm ? '#f04b3e' : '#a9473d');
+    g.addColorStop(0.55, warm ? '#c72e25' : '#7b302b');
+    g.addColorStop(1, warm ? '#781a18' : '#42191a');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.moveTo(90, 120); ctx.lineTo(470, 120);
-    ctx.quadraticCurveTo(560, 120, 545, 190);
-    ctx.lineTo(480, 215); ctx.lineTo(80, 215);
+    ctx.moveTo(70, 142);
+    ctx.lineTo(446, 142);
+    ctx.bezierCurveTo(506, 142, 546, 171, 551, 206);
+    ctx.lineTo(513, 232);
+    ctx.lineTo(150, 232);
+    ctx.bezierCurveTo(104, 232, 76, 212, 62, 184);
     ctx.closePath();
     ctx.fill();
-    // fissure si pas réparé
+    ctx.strokeStyle = warm ? '#f6d675' : '#aa8a72';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+
+    // Flanc décoratif.
+    ctx.strokeStyle = '#f1ca68';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(105, 202);
+    ctx.bezierCurveTo(184, 218, 350, 217, 496, 202);
+    ctx.stroke();
+    ctx.fillStyle = '#ffd978';
+    for (const [cx, cy] of [[128, 183], [475, 184]]) {
+        ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Dossier haut et assise.
+    ctx.fillStyle = '#651d1b';
+    ctx.strokeStyle = '#f1ca68';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(91, 147); ctx.lineTo(91, 100);
+    ctx.quadraticCurveTo(91, 82, 110, 82);
+    ctx.lineTo(167, 82); ctx.quadraticCurveTo(181, 82, 181, 98);
+    ctx.lineTo(181, 145); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#d9382d';
+    ctx.beginPath();
+    ctx.moveTo(109, 133); ctx.lineTo(166, 133);
+    ctx.lineTo(166, 146); ctx.lineTo(109, 146); ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#f1ca68';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(112, 145); ctx.lineTo(197, 145);
+    ctx.quadraticCurveTo(208, 145, 216, 155);
+    ctx.stroke();
+
+    // Cadeaux attachés dans la luge.
+    if (repair > 0.2) {
+        const gifts = [
+            { x: 218, y: 92, w: 62, h: 54, color: '#23734a' },
+            { x: 285, y: 74, w: 70, h: 72, color: '#3562a6' },
+            { x: 362, y: 100, w: 58, h: 46, color: '#e5ad39' },
+        ].slice(0, Math.max(1, Math.ceil(repair * 3)));
+        for (const gift of gifts) {
+            ctx.fillStyle = gift.color;
+            ctx.strokeStyle = '#f7d67c';
+            ctx.lineWidth = 3;
+            roundRect(ctx, gift.x, gift.y, gift.w, gift.h, 7);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#f7d67c';
+            ctx.fillRect(gift.x + gift.w * 0.42, gift.y, 8, gift.h);
+            ctx.fillRect(gift.x, gift.y + gift.h * 0.35, gift.w, 7);
+            ctx.beginPath();
+            ctx.ellipse(gift.x + gift.w * 0.42, gift.y - 2, 11, 6, -0.5, 0, Math.PI * 2);
+            ctx.ellipse(gift.x + gift.w * 0.58, gift.y - 2, 11, 6, 0.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // Fissure du traîneau tant qu'il n'est pas entièrement réparé.
     if (!warm) {
         ctx.globalAlpha = 1;
-        ctx.strokeStyle = '#0d0f1a';
-        ctx.lineWidth = 6;
+        ctx.strokeStyle = '#351316';
+        ctx.lineWidth = 7;
         ctx.beginPath();
-        ctx.moveTo(300, 118); ctx.lineTo(280, 160); ctx.lineTo(315, 185); ctx.lineTo(292, 217);
+        ctx.moveTo(457, 144); ctx.lineTo(438, 170); ctx.lineTo(459, 190); ctx.lineTo(442, 213);
         ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    // cadeaux
-    if (repair > 0.2) {
-        ['#57f287', '#5865f2', '#ffd166'].slice(0, Math.max(1, Math.ceil(repair * 3))).forEach((c, i) => {
-            ctx.fillStyle = c;
-            roundRect(ctx, 140 + i * 80, 70, 64, 52, 8);
-            ctx.fill();
-            ctx.fillStyle = '#ffffffaa';
-            ctx.fillRect(140 + i * 80 + 28, 70, 8, 52);
-        });
     }
     ctx.restore();
 }
@@ -155,7 +224,7 @@ export async function renderSleigh(d: SleighInput): Promise<Buffer> {
     const W = 1000, H = 520;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    await drawBackground(ctx, W, H, 'bg-noel-sleigh', ['#0d1b3a', '#1c0f2e'], 0.3);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
     text(ctx, 'LE TRAÎNEAU DU PÈRE NOËL', 50, 56, { size: 34, title: true });
     const repair = d.yellow / d.days;
 

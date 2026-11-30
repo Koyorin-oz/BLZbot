@@ -27,7 +27,7 @@ export async function renderRankMap(currentRankIndex: number): Promise<Buffer> {
     const H = header + rows * cellH + (rows + 1) * pad;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    await drawBackground(ctx, W, H, 'bg-rankmap', ['#12141f', '#181b30'], 0.5);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
     ctx.fillStyle = '#ffffff';
     ctx.font = TITLE(38);
     ctx.textAlign = 'left';

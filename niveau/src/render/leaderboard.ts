@@ -24,7 +24,7 @@ export async function renderLeaderboard(d: LeaderboardInput): Promise<Buffer> {
     const W = 1000, H = 130 + Math.max(1, d.rows.length) * rowH + 20;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    await drawBackground(ctx, W, H, 'bg-leaderboard', ['#12141f', '#1d2036'], 0.45);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
     text(ctx, d.title.toUpperCase(), 50, 72, { size: 38, title: true });
     ctx.fillStyle = d.accent;
     ctx.fillRect(50, 90, 140, 5);

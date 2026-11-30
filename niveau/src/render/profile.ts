@@ -33,7 +33,7 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
     const rank = RANKS[p.user.rank_index];
 
     // Fond : slug « bg-profile » (ou l'ancien blz_bg.png), sinon dégradé
-    await drawBackground(ctx, W, H, 'bg-profile', ['#12141f', '#1d2036'], 0.45);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
     const accent = ctx.createLinearGradient(0, 0, W, 0);
     accent.addColorStop(0, rank.color);
     accent.addColorStop(1, '#00000000');

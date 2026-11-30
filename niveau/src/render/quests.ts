@@ -25,7 +25,7 @@ export async function renderQuests(d: QuestsCanvasInput): Promise<Buffer> {
     const W = 1000, H = 190 + d.rows.length * 96 + 16;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    await drawBackground(ctx, W, H, 'bg-quests', ['#12141f', '#1d2036'], 0.45);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
 
     text(ctx, `QUÊTES DE ${d.name.toUpperCase()}`, 50, 62, { size: 32, title: true, maxWidth: 900 });
     drawProgressBar(ctx, { x: 50, y: 88, w: 900, h: 44, ratio: d.totalPct / 100, from: '#5865f2', to: '#57f287', glow: true });

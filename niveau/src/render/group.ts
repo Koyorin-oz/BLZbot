@@ -22,7 +22,7 @@ export async function renderGroup(d: GroupCanvasInput): Promise<Buffer> {
     const W = 1000, H = 280 + Math.max(1, d.members.length) * 74;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    await drawBackground(ctx, W, H, 'bg-group', ['#0f2a2a', '#1d2036'], 0.45);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
 
     await drawIcon(ctx, 'icon-group', 84, 72, 64);
     text(ctx, d.name, 140, 70, { size: 44, title: true, maxWidth: 560 });

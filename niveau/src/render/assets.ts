@@ -47,17 +47,10 @@ const RARITIES = ['commune', 'rare', 'epique', 'legendaire', 'mythique', 'star']
 
 export const ASSETS: AssetSpec[] = [
     // ── Fonds (les plus rentables visuellement) ──
-    bg('bg-profile', 1000, 560, 1, '/profil'),
+    bg('bg-profile', 1000, 560, 1, '/profil et les canvas à fond rouge', 'Texture rouge sombre ; contraste suffisant pour du texte clair. JPG ou PNG.'),
     bg('bg-noel-common', 1000, 420, 1, 'Quête commune de Noël (salon de suivi, mis à jour en direct)', 'Ambiance Noël sombre (rouge/vert profond, neige discrète). Garde la zone centrale calme : la barre de progression y passe.'),
-    bg('bg-noel-sleigh', 1000, 520, 2, '/noel traineau', 'Ciel nocturne / neige. Le traîneau et les 24 étoiles sont dessinés dessus.'),
     bg('bg-noel-quests', 1000, 460, 2, '/noel quetes'),
-    bg('bg-shop', 1000, 420, 1, '/boutique'),
-    bg('bg-quests', 1000, 760, 2, 'Menu Quêtes du profil'),
-    bg('bg-leaderboard', 1000, 800, 2, '/classement'),
-    bg('bg-group', 1000, 480, 2, 'Carte de groupe (/groupe info, bouton Groupe)'),
-    bg('bg-rankmap', 1490, 1960, 3, 'Carte des rangs', 'Très grand format ; une texture sombre répétable suffit.'),
     bg('bg-calendar', 1000, 720, 2, 'Calendrier de l’Avent'),
-    bg('bg-announce', 900, 300, 2, 'Annonces de niveau / de rang', 'Bandeau horizontal ; l’avatar est à gauche, le texte à droite.'),
     // ── Emblèmes de rang ──
     ...RANK_SLUGS.map((r) => icon(`rank-${r}`, 256, 1, `Emblème du rang ${RANK_LABEL[r]} (profil, carte des rangs, annonces)`, 'PNG transparent 256×256, style cohérent entre les 14 rangs (même forme, matière différente).')),
     // ── Icônes générales ──

@@ -15,7 +15,7 @@ export async function renderLevelUp(d: AnnounceInput & { level: number; ratio: n
     const W = 900, H = 260;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    await drawBackground(ctx, W, H, 'bg-announce', ['#12141f', '#1d2036'], 0.4);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
     ctx.fillStyle = d.rank.color;
     ctx.fillRect(0, 0, W, 6);
     drawAvatar(ctx, await fetchAvatar(d.avatarUrl), 120, 130, 70, d.rank.color);
@@ -35,7 +35,7 @@ export async function renderRankUp(d: AnnounceInput): Promise<Buffer> {
     const W = 900, H = 300;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
-    await drawBackground(ctx, W, H, 'bg-announce', ['#1a1630', '#2d1f10'], 0.35);
+    await drawBackground(ctx, W, H, 'bg-profile', ['#54151a', '#260b12'], 0.45);
     const glow = ctx.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 360);
     glow.addColorStop(0, `${d.rank.color}55`);
     glow.addColorStop(1, '#00000000');
