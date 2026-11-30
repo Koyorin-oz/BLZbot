@@ -11,7 +11,7 @@ import { userAvatars } from '../../utils/discord';
 import { fmt } from '../../utils/time';
 
 const PREFIX = 'leaderboard:';
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 5;
 
 export const data = new SlashCommandBuilder()
     .setName('classement')
@@ -29,6 +29,7 @@ interface LeaderboardPage {
     title: string;
     accent: string;
     entries: Entry[];
+    maxWeight: number;
     page: number;
     totalPages: number;
 }
@@ -49,44 +50,60 @@ function loadLeaderboardPage(type: LeaderboardType, requestedPage: number): Lead
     let accent: string;
     let entries: Entry[];
     let total: number;
+    let maxWeight: number;
 
     if (type === 'starss') {
         title = 'Classement starss';
         accent = '#f1c40f';
-        total = (db.prepare('SELECT COUNT(*) AS count FROM users WHERE starss > 0').get() as { count: number }).count;
+        const stats = db.prepare(
+            'SELECT COUNT(*) AS count, COALESCE(MAX(starss), 0) AS maxWeight FROM users WHERE starss > 0',
+        ).get() as { count: number; maxWeight: number };
+        total = stats.count;
+        maxWeight = stats.maxWeight;
         const { page, totalPages, offset } = pageBounds(total, requestedPage);
         const rows = db.prepare('SELECT id, username, starss FROM users WHERE starss > 0 ORDER BY starss DESC, id ASC LIMIT ? OFFSET ?')
             .all(PAGE_SIZE, offset) as Array<{ id: string; username: string; starss: number }>;
         entries = rows.map((r) => ({ id: r.id, name: r.username, value: `${fmt(r.starss)} starss`, weight: r.starss }));
-        return { title, accent, entries, page, totalPages };
+        return { title, accent, entries, maxWeight, page, totalPages };
     }
 
     if (type === 'progression') {
         title = 'Classement progression';
         accent = '#5865f2';
-        total = (db.prepare('SELECT COUNT(*) AS count FROM users WHERE level > 0').get() as { count: number }).count;
+        const stats = db.prepare(
+            'SELECT COUNT(*) AS count, COALESCE(MAX(level), 0) AS maxWeight FROM users WHERE level > 0',
+        ).get() as { count: number; maxWeight: number };
+        total = stats.count;
+        maxWeight = stats.maxWeight;
         const { page, totalPages, offset } = pageBounds(total, requestedPage);
         const rows = db.prepare('SELECT id, username, level, rank_index, xp FROM users WHERE level > 0 ORDER BY level DESC, xp DESC, id ASC LIMIT ? OFFSET ?')
             .all(PAGE_SIZE, offset) as Array<{ id: string; username: string; level: number; rank_index: number; xp: number }>;
         entries = rows.map((r) => ({ id: r.id, name: r.username, value: `Niv. ${r.level}`, sub: RANKS[r.rank_index].name, weight: r.level }));
-        return { title, accent, entries, page, totalPages };
+        return { title, accent, entries, maxWeight, page, totalPages };
     }
 
     if (type === 'groupes') {
         title = 'Classement des groupes';
         accent = '#3ba7a0';
         total = (db.prepare('SELECT COUNT(*) AS count FROM groups_').get() as { count: number }).count;
+        const first = topGroups(1)[0];
+        maxWeight = first ? first.level * 1_000_000 + first.totalTp : 0;
         const { page, totalPages, offset } = pageBounds(total, requestedPage);
         entries = topGroups(PAGE_SIZE, offset).map((g) => ({
             name: g.name, value: `Niv. ${g.level}`, sub: `${fmt(g.totalTp)} TP · ${g.members.length}/4 membres`,
             weight: g.level * 1_000_000 + g.totalTp,
         }));
-        return { title, accent, entries, page, totalPages };
+        return { title, accent, entries, maxWeight, page, totalPages };
     }
 
     title = 'Classement quêtes';
     accent = '#a855f7';
-    total = (db.prepare('SELECT COUNT(DISTINCT user_id) AS count FROM quest_done').get() as { count: number }).count;
+    const stats = db.prepare(
+        `SELECT COUNT(*) AS count, COALESCE(MAX(c), 0) AS maxWeight
+         FROM (SELECT user_id, COUNT(*) AS c FROM quest_done GROUP BY user_id)`,
+    ).get() as { count: number; maxWeight: number };
+    total = stats.count;
+    maxWeight = stats.maxWeight;
     const { page, totalPages, offset } = pageBounds(total, requestedPage);
     const rows = db.prepare(
         `SELECT d.user_id AS id, u.username AS username, COUNT(*) AS c
@@ -97,7 +114,7 @@ function loadLeaderboardPage(type: LeaderboardType, requestedPage: number): Lead
         id: r.id, name: r.username ?? 'Joueur', value: `${((r.c / QUESTS.length) * 100).toFixed(1)} %`,
         sub: `${r.c}/${QUESTS.length} quêtes`, weight: r.c,
     }));
-    return { title, accent, entries, page, totalPages };
+    return { title, accent, entries, maxWeight, page, totalPages };
 }
 
 async function leaderboardView(
@@ -108,7 +125,7 @@ async function leaderboardView(
 ) {
     const result = loadLeaderboardPage(type, requestedPage);
     const avatars = await userAvatars(client, result.entries.flatMap((e) => (e.id ? [e.id] : [])));
-    const max = Math.max(1, ...result.entries.map((e) => e.weight));
+    const max = Math.max(1, result.maxWeight);
     const rows: LeaderRowInput[] = result.entries.map((e, i) => ({
         position: result.page * PAGE_SIZE + i + 1,
         name: e.name, value: e.value, sub: e.sub, ratio: e.weight / max, avatarUrl: e.id ? avatars.get(e.id) : null,
@@ -118,12 +135,12 @@ async function leaderboardView(
     const nextPage = Math.min(result.totalPages - 1, result.page + 1);
     const navigation = row(
         new ButtonBuilder()
-            .setCustomId(`${PREFIX}page:${buttonOwnerId}:${type}:${previousPage}`)
+            .setCustomId(`${PREFIX}before:${buttonOwnerId}:${type}:${previousPage}`)
             .setLabel('Avant')
             .setStyle(ButtonStyle.Secondary)
             .setDisabled(result.page === 0),
         new ButtonBuilder()
-            .setCustomId(`${PREFIX}page:${buttonOwnerId}:${type}:${nextPage}`)
+            .setCustomId(`${PREFIX}after:${buttonOwnerId}:${type}:${nextPage}`)
             .setLabel('Après')
             .setStyle(ButtonStyle.Secondary)
             .setDisabled(result.page === result.totalPages - 1),
@@ -133,7 +150,7 @@ async function leaderboardView(
             image: 'classement.png',
             imageAlt: `${result.title}, page ${result.page + 1} sur ${result.totalPages} : ${result.entries.map((e, i) => `${result.page * PAGE_SIZE + i + 1}. ${e.name} ${e.value}`).join(' ; ') || 'personne pour le moment'}`,
             color: COLORS.main,
-            footer: `Page ${result.page + 1}/${result.totalPages}`,
+            footer: `Page **${result.page + 1}**/${result.totalPages}`,
             rows: [navigation],
         }),
         files: [new AttachmentBuilder(png, { name: 'classement.png' })],
@@ -156,7 +173,7 @@ export async function handleComponent(interaction: ButtonInteraction): Promise<v
     const [, action, ownerId, type, pageText] = interaction.customId.split(':');
     const page = Number(pageText);
     const typeValue = type ?? '';
-    if (action !== 'page' || !/^\d{17,20}$/.test(ownerId ?? '') || !isLeaderboardType(typeValue) || !Number.isInteger(page) || page < 0) {
+    if ((action !== 'before' && action !== 'after') || !/^\d{17,20}$/.test(ownerId ?? '') || !isLeaderboardType(typeValue) || !Number.isInteger(page) || page < 0) {
         await interaction.reply(fail('Ce bouton de classement n’est plus valide.') as never);
         return;
     }
