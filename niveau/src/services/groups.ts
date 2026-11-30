@@ -131,13 +131,14 @@ export function disbandGroup(ownerId: string): GroupResult {
     return { ok: true, value: undefined };
 }
 
-export function topGroups(limit = 10): GroupInfo[] {
+export function topGroups(limit = 10, offset = 0): GroupInfo[] {
     const ids = db.prepare('SELECT id FROM groups_').all() as Array<{ id: number }>;
+    const start = Math.max(0, Math.trunc(offset));
     return ids
         .map((r) => getGroupInfo(r.id))
         .filter((g): g is GroupInfo => !!g)
-        .sort((a, b) => b.level - a.level || b.totalTp - a.totalTp)
-        .slice(0, limit);
+        .sort((a, b) => b.level - a.level || b.totalTp - a.totalTp || a.id - b.id)
+        .slice(start, start + limit);
 }
 
 /** TP gagnés par un membre (messages / vocal). Fonctionne aussi sans groupe (TP individuels). */

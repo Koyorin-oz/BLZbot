@@ -1,13 +1,17 @@
-// DESTINATION: niveau/src/commands/core/classement.ts
-import { AttachmentBuilder, ChatInputCommandInteraction, SlashCommandBuilder } from 'discord.js';
+import {
+    AttachmentBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChatInputCommandInteraction, SlashCommandBuilder,
+} from 'discord.js';
 import db from '../../database/database';
 import { RANKS } from '../../config/ranks';
 import { topGroups } from '../../services/groups';
 import { QUESTS } from '../../services/quests/definitions';
 import { LeaderRowInput, renderLeaderboard } from '../../render/leaderboard';
-import { COLORS, card, v2 } from '../../ui/containers';
+import { COLORS, card, fail, row, v2, v2Edit } from '../../ui/containers';
 import { userAvatars } from '../../utils/discord';
 import { fmt } from '../../utils/time';
+
+const PREFIX = 'leaderboard:';
+const PAGE_SIZE = 10;
 
 export const data = new SlashCommandBuilder()
     .setName('classement')
@@ -19,39 +23,148 @@ export const data = new SlashCommandBuilder()
         { name: 'Quêtes', value: 'quetes' },
     ));
 
+type LeaderboardType = 'starss' | 'progression' | 'groupes' | 'quetes';
 interface Entry { id?: string; name: string; value: string; sub?: string; weight: number }
+interface LeaderboardPage {
+    title: string;
+    accent: string;
+    entries: Entry[];
+    page: number;
+    totalPages: number;
+}
 
-export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.deferReply();
-    const type = interaction.options.getString('type', true);
+function isLeaderboardType(type: string): type is LeaderboardType {
+    return type === 'starss' || type === 'progression' || type === 'groupes' || type === 'quetes';
+}
+
+function pageBounds(total: number, requestedPage: number): { page: number; totalPages: number; offset: number } {
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const safePage = Number.isFinite(requestedPage) ? Math.max(0, Math.trunc(requestedPage)) : 0;
+    const page = Math.min(safePage, totalPages - 1);
+    return { page, totalPages, offset: page * PAGE_SIZE };
+}
+
+function loadLeaderboardPage(type: LeaderboardType, requestedPage: number): LeaderboardPage {
     let title: string;
     let accent: string;
     let entries: Entry[];
+    let total: number;
 
     if (type === 'starss') {
-        title = 'Classement starss'; accent = '#f1c40f';
-        const rows = db.prepare('SELECT id, username, starss FROM users WHERE starss > 0 ORDER BY starss DESC LIMIT 10').all() as Array<{ id: string; username: string; starss: number }>;
+        title = 'Classement starss';
+        accent = '#f1c40f';
+        total = (db.prepare('SELECT COUNT(*) AS count FROM users WHERE starss > 0').get() as { count: number }).count;
+        const { page, totalPages, offset } = pageBounds(total, requestedPage);
+        const rows = db.prepare('SELECT id, username, starss FROM users WHERE starss > 0 ORDER BY starss DESC, id ASC LIMIT ? OFFSET ?')
+            .all(PAGE_SIZE, offset) as Array<{ id: string; username: string; starss: number }>;
         entries = rows.map((r) => ({ id: r.id, name: r.username, value: `${fmt(r.starss)} starss`, weight: r.starss }));
-    } else if (type === 'progression') {
-        title = 'Classement progression'; accent = '#5865f2';
-        const rows = db.prepare('SELECT id, username, level, rank_index, xp FROM users WHERE level > 0 ORDER BY level DESC, xp DESC LIMIT 10').all() as Array<{ id: string; username: string; level: number; rank_index: number; xp: number }>;
-        entries = rows.map((r) => ({ id: r.id, name: r.username, value: `Niv. ${r.level}`, sub: RANKS[r.rank_index].name, weight: r.level }));
-    } else if (type === 'groupes') {
-        title = 'Classement des groupes'; accent = '#3ba7a0';
-        entries = topGroups(10).map((g) => ({ name: g.name, value: `Niv. ${g.level}`, sub: `${fmt(g.totalTp)} TP · ${g.members.length}/4 membres`, weight: g.level * 1_000_000 + g.totalTp }));
-    } else {
-        title = 'Classement quêtes'; accent = '#a855f7';
-        const rows = db.prepare('SELECT d.user_id AS id, u.username AS username, COUNT(*) AS c FROM quest_done d LEFT JOIN users u ON u.id = d.user_id GROUP BY d.user_id ORDER BY c DESC LIMIT 10').all() as Array<{ id: string; username: string | null; c: number }>;
-        entries = rows.map((r) => ({ id: r.id, name: r.username ?? 'Joueur', value: `${((r.c / QUESTS.length) * 100).toFixed(1)} %`, sub: `${r.c}/${QUESTS.length} quêtes`, weight: r.c }));
+        return { title, accent, entries, page, totalPages };
     }
 
-    const avatars = await userAvatars(interaction.client, entries.flatMap((e) => (e.id ? [e.id] : [])));
-    const max = Math.max(1, ...entries.map((e) => e.weight));
-    const rows: LeaderRowInput[] = entries.map((e) => ({ name: e.name, value: e.value, sub: e.sub, ratio: e.weight / max, avatarUrl: e.id ? avatars.get(e.id) : null }));
-    const png = await renderLeaderboard({ title, accent, rows });
-    await interaction.editReply(v2(card({
-        image: 'classement.png',
-        imageAlt: `${title} : ${entries.map((e, i) => `${i + 1}. ${e.name} ${e.value}`).join(' ; ') || 'personne pour le moment'}`,
-        color: COLORS.main,
-    }), { files: [new AttachmentBuilder(png, { name: 'classement.png' })] }) as never);
+    if (type === 'progression') {
+        title = 'Classement progression';
+        accent = '#5865f2';
+        total = (db.prepare('SELECT COUNT(*) AS count FROM users WHERE level > 0').get() as { count: number }).count;
+        const { page, totalPages, offset } = pageBounds(total, requestedPage);
+        const rows = db.prepare('SELECT id, username, level, rank_index, xp FROM users WHERE level > 0 ORDER BY level DESC, xp DESC, id ASC LIMIT ? OFFSET ?')
+            .all(PAGE_SIZE, offset) as Array<{ id: string; username: string; level: number; rank_index: number; xp: number }>;
+        entries = rows.map((r) => ({ id: r.id, name: r.username, value: `Niv. ${r.level}`, sub: RANKS[r.rank_index].name, weight: r.level }));
+        return { title, accent, entries, page, totalPages };
+    }
+
+    if (type === 'groupes') {
+        title = 'Classement des groupes';
+        accent = '#3ba7a0';
+        total = (db.prepare('SELECT COUNT(*) AS count FROM groups_').get() as { count: number }).count;
+        const { page, totalPages, offset } = pageBounds(total, requestedPage);
+        entries = topGroups(PAGE_SIZE, offset).map((g) => ({
+            name: g.name, value: `Niv. ${g.level}`, sub: `${fmt(g.totalTp)} TP · ${g.members.length}/4 membres`,
+            weight: g.level * 1_000_000 + g.totalTp,
+        }));
+        return { title, accent, entries, page, totalPages };
+    }
+
+    title = 'Classement quêtes';
+    accent = '#a855f7';
+    total = (db.prepare('SELECT COUNT(DISTINCT user_id) AS count FROM quest_done').get() as { count: number }).count;
+    const { page, totalPages, offset } = pageBounds(total, requestedPage);
+    const rows = db.prepare(
+        `SELECT d.user_id AS id, u.username AS username, COUNT(*) AS c
+         FROM quest_done d LEFT JOIN users u ON u.id = d.user_id
+         GROUP BY d.user_id ORDER BY c DESC, d.user_id ASC LIMIT ? OFFSET ?`,
+    ).all(PAGE_SIZE, offset) as Array<{ id: string; username: string | null; c: number }>;
+    entries = rows.map((r) => ({
+        id: r.id, name: r.username ?? 'Joueur', value: `${((r.c / QUESTS.length) * 100).toFixed(1)} %`,
+        sub: `${r.c}/${QUESTS.length} quêtes`, weight: r.c,
+    }));
+    return { title, accent, entries, page, totalPages };
+}
+
+async function leaderboardView(
+    client: ChatInputCommandInteraction['client'],
+    type: LeaderboardType,
+    requestedPage: number,
+    buttonOwnerId: string,
+) {
+    const result = loadLeaderboardPage(type, requestedPage);
+    const avatars = await userAvatars(client, result.entries.flatMap((e) => (e.id ? [e.id] : [])));
+    const max = Math.max(1, ...result.entries.map((e) => e.weight));
+    const rows: LeaderRowInput[] = result.entries.map((e, i) => ({
+        position: result.page * PAGE_SIZE + i + 1,
+        name: e.name, value: e.value, sub: e.sub, ratio: e.weight / max, avatarUrl: e.id ? avatars.get(e.id) : null,
+    }));
+    const png = await renderLeaderboard({ title: result.title, accent: result.accent, rows });
+    const previousPage = Math.max(0, result.page - 1);
+    const nextPage = Math.min(result.totalPages - 1, result.page + 1);
+    const navigation = row(
+        new ButtonBuilder()
+            .setCustomId(`${PREFIX}page:${buttonOwnerId}:${type}:${previousPage}`)
+            .setLabel('Avant')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(result.page === 0),
+        new ButtonBuilder()
+            .setCustomId(`${PREFIX}page:${buttonOwnerId}:${type}:${nextPage}`)
+            .setLabel('Après')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(result.page === result.totalPages - 1),
+    );
+    return {
+        container: card({
+            image: 'classement.png',
+            imageAlt: `${result.title}, page ${result.page + 1} sur ${result.totalPages} : ${result.entries.map((e, i) => `${result.page * PAGE_SIZE + i + 1}. ${e.name} ${e.value}`).join(' ; ') || 'personne pour le moment'}`,
+            color: COLORS.main,
+            footer: `Page ${result.page + 1}/${result.totalPages}`,
+            rows: [navigation],
+        }),
+        files: [new AttachmentBuilder(png, { name: 'classement.png' })],
+    };
+}
+
+export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
+    await interaction.deferReply();
+    const option = interaction.options.getString('type', true);
+    if (!isLeaderboardType(option)) {
+        throw new Error(`Type de classement invalide : ${option}`);
+    }
+    const { container, files } = await leaderboardView(interaction.client, option, 0, interaction.user.id);
+    await interaction.editReply(v2(container, { files }) as never);
+}
+
+export const componentPrefixes = [PREFIX];
+
+export async function handleComponent(interaction: ButtonInteraction): Promise<void> {
+    const [, action, ownerId, type, pageText] = interaction.customId.split(':');
+    const page = Number(pageText);
+    const typeValue = type ?? '';
+    if (action !== 'page' || !/^\d{17,20}$/.test(ownerId ?? '') || !isLeaderboardType(typeValue) || !Number.isInteger(page) || page < 0) {
+        await interaction.reply(fail('Ce bouton de classement n’est plus valide.') as never);
+        return;
+    }
+
+    const isOwner = interaction.user.id === ownerId;
+    if (isOwner) await interaction.deferUpdate();
+    else await interaction.deferReply({ flags: 64 });
+
+    const { container, files } = await leaderboardView(interaction.client, typeValue, page, isOwner ? ownerId : interaction.user.id);
+    await interaction.editReply(v2Edit(container, { files }) as never);
 }
