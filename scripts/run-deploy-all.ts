@@ -51,4 +51,4 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => { blzError('deploy', '❌ Échec', err); process.exit(1); });
+main().catch((err) => { blzError('deploy', 'ERREUR — échec', err); process.exit(1); });
