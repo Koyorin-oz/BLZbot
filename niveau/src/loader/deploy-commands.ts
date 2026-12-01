@@ -153,6 +153,17 @@ export async function deployCommands(client: Client): Promise<void> {
     let created = 0, updated = 0, skipped = 0, deleted = 0;
     const failures: string[] = [];
 
+    for (const cmd of existing.values()) {
+        if (!OBSOLETE_COMMAND_NAMES.has(cmd.name) || localNames.has(cmd.name)) continue;
+        try {
+            await cmd.delete();
+            deleted++;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            failures.push(`/${cmd.name} (suppression): ${message}`);
+        }
+    }
+
     for (const body of payloads) {
         try {
             const current = existing.find((c) => c.name === body.name);
@@ -162,13 +173,6 @@ export async function deployCommands(client: Client): Promise<void> {
         } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             failures.push(`/${body.name}: ${message}`);
-        }
-    }
-
-    for (const cmd of existing.values()) {
-        if (OBSOLETE_COMMAND_NAMES.has(cmd.name)) {
-            await cmd.delete().catch(() => null);
-            deleted++;
         }
     }
 

@@ -253,6 +253,78 @@ test('Boutique : bouton d’achat désactivé si fonds insuffisants ou en rechar
     assert.ok(buttons2.every((b) => !b.disabled), 'les 2 boutons doivent être actifs avec 200 010 starss');
     assertV2(ui_v2(view2.container), 'boutique');
 });
+
+test('Déploiement slash : libère une place obsolète avant de créer /noel', async () => {
+    const commandLoader = require('../niveau/src/loader/command-loader') as typeof import('../niveau/src/loader/command-loader');
+    const deployer = require('../niveau/src/loader/deploy-commands') as typeof import('../niveau/src/loader/deploy-commands');
+    const previousEnv = {
+        CLIENT_ID: process.env.CLIENT_ID,
+        GUILD_ID: process.env.GUILD_ID,
+        BLZ_MAIN_GUILD_ID: process.env.BLZ_MAIN_GUILD_ID,
+    };
+    process.env.CLIENT_ID = 'deploy-test-app';
+    process.env.GUILD_ID = '';
+    process.env.BLZ_MAIN_GUILD_ID = '';
+
+    try {
+        commandLoader.loadCommands();
+        const names = commandLoader.commandPayloads().map((payload) => payload.name);
+        assert.ok(names.includes('noel'));
+        const obsoleteName = [...deployer.OBSOLETE_COMMAND_NAMES].find((name) => !names.includes(name));
+        assert.ok(obsoleteName);
+
+        const activeNames = new Set<string>();
+        const events: string[] = [];
+        const existing: Array<{
+            name: string;
+            equals: () => boolean;
+            delete: () => Promise<void>;
+        }> = [];
+        const addExisting = (name: string): void => {
+            activeNames.add(name);
+            existing.push({
+                name,
+                equals: () => true,
+                delete: async () => {
+                    activeNames.delete(name);
+                    events.push(`delete:${name}`);
+                },
+            });
+        };
+        for (const name of names) {
+            if (name !== 'noel') addExisting(name);
+        }
+        addExisting(obsoleteName);
+        for (let i = 0; activeNames.size < 100; i++) addExisting(`legacy-test-${i}`);
+
+        const client = {
+            isReady: () => true,
+            application: {
+                id: 'deploy-test-app',
+                commands: {
+                    fetch: async () => existing,
+                    create: async (body: { name: string }) => {
+                        if (activeNames.size >= 100) throw new Error('Maximum number of application commands reached (100)');
+                        activeNames.add(body.name);
+                        events.push(`create:${body.name}`);
+                    },
+                },
+            },
+            guilds: { cache: new Map() },
+        };
+
+        await deployer.deployCommands(client as never);
+
+        assert.equal(activeNames.size, 100);
+        assert.ok(activeNames.has('noel'));
+        assert.ok(events.indexOf(`delete:${obsoleteName}`) < events.indexOf('create:noel'));
+    } finally {
+        for (const [key, value] of Object.entries(previousEnv)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    }
+});
 function ui_v2(c: import('discord.js').ContainerBuilder): { components: Array<{ toJSON(): unknown }>; flags: number } {
     return (require('../niveau/src/ui/containers') as typeof import('../niveau/src/ui/containers')).v2(c, { ephemeral: true });
 }
