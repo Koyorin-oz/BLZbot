@@ -41,6 +41,7 @@ async function main(): Promise<void> {
     try {
         if (!isCompact()) console.log('[deploy-all] 1/2 — modération…');
         await deployModerationSlashCommands(client, config, { compact: isCompact() });
+        blzLine('deploy', 'deploy niveau…');
         if (!isCompact()) console.log('[deploy-all] 2/2 — niveau…');
         await deployCommands(client);
     } finally {
@@ -50,4 +51,4 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => { blzError('deploy', 'Échec', err); process.exit(1); });
+main().catch((err) => { blzError('deploy', '❌ Échec', err); process.exit(1); });

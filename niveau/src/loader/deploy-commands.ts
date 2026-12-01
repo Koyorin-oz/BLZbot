@@ -151,12 +151,18 @@ export async function deployCommands(client: Client): Promise<void> {
     const app = client.application!;
     const existing = await app.commands.fetch();
     let created = 0, updated = 0, skipped = 0, deleted = 0;
+    const failures: string[] = [];
 
     for (const body of payloads) {
-        const current = existing.find((c) => c.name === body.name);
-        if (current && current.equals(body as never, true)) { skipped++; continue; }
-        await app.commands.create(body as never);
-        if (current) updated++; else created++;
+        try {
+            const current = existing.find((c) => c.name === body.name);
+            if (current && current.equals(body as never, true)) { skipped++; continue; }
+            await app.commands.create(body as never);
+            if (current) updated++; else created++;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            failures.push(`/${body.name}: ${message}`);
+        }
     }
 
     for (const cmd of existing.values()) {
@@ -182,4 +188,5 @@ export async function deployCommands(client: Client): Promise<void> {
     }
 
     logger.info(`[niveau/deploy] ${payloads.length} commandes · +${created} ~${updated} =${skipped} · ${deleted} ancienne(s) supprimée(s)`);
+    if (failures.length) throw new Error(`Déploiement incomplet : ${failures.join(' ; ')}`);
 }
