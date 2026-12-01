@@ -1,10 +1,11 @@
 // DESTINATION: niveau/src/render/profile.ts
 import { createCanvas, loadImage, Image } from 'canvas';
-import { RANKS, isLastRank, rankMaxLevel, xpCostOfLevel } from '../config/ranks';
+import { RANKS, xpCostOfLevel } from '../config/ranks';
 import type { GroupInfo } from '../services/groups';
 import { QUEST_BY_KEY } from '../services/quests/definitions';
 import { INDIVIDUAL_BY_KEY } from '../services/noel/config';
 import { effectiveStreak } from '../services/streak';
+import { isBlocked } from '../services/progression';
 import type { UserRow } from '../services/users';
 import { fmt } from '../utils/time';
 import { FONT, drawRankEmblem, ensureFonts, fitText, roundRect } from './common';
@@ -78,7 +79,7 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
     ctx.fillText(rank.name, 830, 218);
 
     // ── Barre d'XP ──
-    const blocked = !isLastRank(p.user.rank_index) && p.user.level >= rankMaxLevel(p.user.rank_index);
+    const blocked = isBlocked(p.user);
     const cost = xpCostOfLevel(p.user.level + 1);
     const ratio = blocked ? 1 : Math.min(1, p.user.xp / cost);
     const bx = 40, by = 276, bw = W - 80, bh = 34;

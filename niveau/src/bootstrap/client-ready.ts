@@ -5,6 +5,7 @@ import { initQuests } from '../services/quests/service';
 import { startVoiceLoop } from '../services/activity';
 import { initNoel } from '../services/noel/service';
 import { syncOnStartup } from '../services/tempvoice/service';
+import { syncRankRolesOnStartup } from '../services/roles';
 import logger = require('../utils/logger');
 
 export function onClientReady(client: Client): void {
@@ -14,6 +15,8 @@ export function onClientReady(client: Client): void {
     initNotifications(client);
     initNoel(client);
     startVoiceLoop(client);
+
+    syncRankRolesOnStartup(client).catch((e: Error) => logger.warn(`[roles] synchronisation au démarrage impossible : ${e.message}`));
 
     // Temp Voice : crée / répare le lobby, nettoie les salons vides au démarrage.
     syncOnStartup(client).catch((e: Error) => logger.warn(`[tempvoice] ${e.message}`));

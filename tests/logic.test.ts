@@ -30,9 +30,28 @@ const noQuestRewards = (id: string) => db.prepare('DELETE FROM quest_state WHERE
 test('rangs : table d\'XP', () => {
     assert.equal(ranks.totalXpToReach(500), 3_022_275); // (la doc annonçait 3 052 125 : erreur de calcul)
     assert.deepEqual([1, 2, 5, 6, 10, 11, 16, 51, 61, 401, 451, 501].map(ranks.xpCostOfLevel), [10, 20, 50, 75, 75, 100, 150, 500, 750, 12000, 15000, 30000]);
+    assert.equal(ranks.RANKS[ranks.rankIndexForLevel(0)].name, 'Sans rang');
+    assert.equal(ranks.RANKS[ranks.rankIndexForLevel(4)].name, 'Sans rang');
+    assert.equal(ranks.RANKS[ranks.rankIndexForLevel(5)].name, 'Bronze');
     assert.equal(ranks.RANKS[ranks.rankIndexForLevel(10)].name, 'Bronze');
     assert.equal(ranks.RANKS[ranks.rankIndexForLevel(11)].name, 'Argent');
     assert.equal(ranks.RANKS[ranks.rankIndexForLevel(501)].name, 'STAR');
+});
+
+test('progression : Bronze est attribué automatiquement au niveau 5', () => {
+    users.getUser('bronze-auto', 'bronze-auto');
+    const beforeBronze = prog.grantXp('bronze-auto', 100, 'activity');
+    let user = users.getUser('bronze-auto');
+    assert.equal(beforeBronze.gained, 4);
+    assert.equal(user.level, 4);
+    assert.equal(user.rank_index, 0);
+    assert.equal(prog.isBlocked(user), false);
+
+    const atBronze = prog.grantXp('bronze-auto', 50, 'activity');
+    user = users.getUser('bronze-auto');
+    assert.equal(atBronze.gained, 1);
+    assert.equal(user.level, 5);
+    assert.equal(user.rank_index, 1);
 });
 
 test('progression : blocage au palier, XP de récompense mise de côté, promotion payante', () => {
@@ -50,18 +69,92 @@ test('progression : blocage au palier, XP de récompense mise de côté, promoti
     const res = prog.promote('p1', quests.getQuestStats('p1'));
     assert.equal(res.ok, true);
     u = users.getUser('p1');
-    assert.equal(u.rank_index, 1);
+    assert.equal(u.rank_index, 2);
     assert.equal(u.pending_xp, 0);
     assert.ok(u.level >= 11);
+    assert.equal(res.ok && res.starssPaid, 10_000);
 });
 
 test('progression : conditions supplémentaires (messages) pour passer Platine', () => {
     users.getUser('p2', 'p2');
-    users.setColumns('p2', { rank_index: 2, level: 30, xp: 250, starss: 60_000, messages: 10 });
+    users.setColumns('p2', { rank_index: 3, level: 30, xp: 250, starss: 60_000, messages: 10 });
     const bad = prog.promote('p2', quests.getQuestStats('p2'));
     assert.equal(bad.ok, false);
     users.setColumns('p2', { messages: 300 });
-    assert.equal(prog.promote('p2', quests.getQuestStats('p2')).ok, true);
+    const promoted = prog.promote('p2', quests.getQuestStats('p2'));
+    assert.equal(promoted.ok, true);
+    assert.equal(users.getUser('p2').rank_index, 4);
+});
+
+test('rôles de rang : les IDs configurés restent exclusifs, sans créer de rôle', async () => {
+    const ranksWithRoles = ranks.RANKS.filter((rank) => rank.roleId);
+    const roleIds = ranksWithRoles.map((rank) => rank.roleId!);
+    assert.equal(new Set(roleIds).size, roleIds.length);
+    assert.ok(roleIds.every((id) => /^\d{17,22}$/.test(id)));
+
+    const { Collection } = require('discord.js') as typeof import('discord.js');
+    const configuredRoles = new Collection<string, { id: string; name: string }>();
+    for (const rank of ranksWithRoles) configuredRoles.set(rank.roleId!, { id: rank.roleId!, name: rank.name });
+    const memberRoles = new Collection<string, { id: string; name: string }>();
+    const bronzeRole = configuredRoles.get(ranks.RANKS[1].roleId!)!;
+    const starRole = configuredRoles.get(ranks.RANKS[ranks.RANKS.length - 1].roleId!)!;
+    memberRoles.set(bronzeRole.id, bronzeRole);
+    memberRoles.set(starRole.id, starRole);
+    const members = new Collection<string, { id: string }>();
+    const guild = {
+        id: 'rank-role-guild',
+        name: 'Test',
+        roles: {
+            cache: configuredRoles,
+            fetch: async (id: string) => configuredRoles.get(id) ?? null,
+        },
+        members: {
+            cache: members,
+            fetch: async (id?: string) => {
+                if (id === undefined) return members;
+                const found = members.get(id);
+                if (!found) throw new Error('Membre absent');
+                return found;
+            },
+        },
+    };
+    const member = {
+        id: 'rank-role-test',
+        guild,
+        roles: {
+            cache: memberRoles,
+            add: async (role: { id: string; name: string }) => { memberRoles.set(role.id, role); },
+            remove: async (rolesToRemove: typeof memberRoles) => { for (const role of rolesToRemove.values()) memberRoles.delete(role.id); },
+        },
+    };
+    members.set(member.id, member);
+    users.getUser(member.id);
+    const legendary = ranks.RANKS.findIndex((rank) => rank.key === 'legendaire');
+    users.setColumns(member.id, { rank_index: legendary, level: 260 });
+    const rankRoles = require('../niveau/src/services/roles') as typeof import('../niveau/src/services/roles');
+    await rankRoles.syncRankRole(member as never, legendary);
+    assert.deepEqual([...memberRoles.keys()], [ranks.RANKS[legendary].roleId]);
+
+    await rankRoles.syncRankRole(member as never, 0);
+    assert.equal(memberRoles.size, 0, 'aucun rôle de rang avant Bronze');
+
+    memberRoles.set(bronzeRole.id, bronzeRole);
+    memberRoles.set(starRole.id, starRole);
+    const guilds = new Collection<string, typeof guild>();
+    guilds.set(guild.id, guild);
+    const client = { guilds: { cache: guilds } };
+    const previousGuildIds = { GUILD_ID: process.env.GUILD_ID, BLZ_MAIN_GUILD_ID: process.env.BLZ_MAIN_GUILD_ID };
+    process.env.GUILD_ID = '';
+    process.env.BLZ_MAIN_GUILD_ID = '';
+    try {
+        await rankRoles.syncRankRolesOnStartup(client as never);
+    } finally {
+        for (const [key, value] of Object.entries(previousGuildIds)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    }
+    assert.deepEqual([...memberRoles.keys()], [ranks.RANKS[legendary].roleId], 'au démarrage, seul le rôle du rang enregistré reste attribué');
 });
 
 test('groupes : niveaux de TP, bonus, taille max', () => {
@@ -184,7 +277,7 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
     const prof = require('../niveau/src/commands/core/profil') as typeof import('../niveau/src/commands/core/profil');
     const panel = require('../niveau/src/services/tempvoice/panel') as typeof import('../niveau/src/services/tempvoice/panel');
     users.getUser('v1', 'v1');
-    users.setColumns('v1', { rank_index: 2, level: 30, xp: 250 });
+    users.setColumns('v1', { rank_index: 3, level: 30, xp: 250 });
     const q = await prof.questsView('v1', 'Test', true);
     assertV2(ui.v2(q.container, { files: q.files }), 'quêtes');
     assertV2(ui.v2(prof.achievementsView('v1', 'Test', true)), 'succès');

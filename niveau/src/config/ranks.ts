@@ -24,24 +24,27 @@ export interface RankDef {
     name: string;
     color: string;
     segments: Array<[number, number, number]>;
+    /** ID Discord du rôle à attribuer ; null pour le rang initial sans rôle. */
+    roleId?: string | null;
     exit?: RankCondition;
 }
 
 export const RANKS: RankDef[] = [
-    { key: 'bronze', name: 'Bronze', color: '#CD7F32', segments: [[1, 5, 0], [6, 10, 75]], exit: { starss: 10_000 } },
-    { key: 'argent', name: 'Argent', color: '#C0C0C0', segments: [[11, 15, 100], [16, 20, 150]], exit: { starss: 25_000 } },
-    { key: 'or', name: 'Or', color: '#FFD700', segments: [[21, 25, 200], [26, 30, 250]], exit: { starss: 50_000, messages: 300 } },
-    { key: 'platine', name: 'Platine', color: '#7FE5D9', segments: [[31, 40, 300], [41, 50, 400]], exit: { starss: 100_000, voiceHours: 1 } },
-    { key: 'diamant', name: 'Diamant', color: '#4FC3F7', segments: [[51, 60, 500], [61, 75, 750]], exit: { starss: 250_000, streakRecord: 3 } },
-    { key: 'emeraude', name: 'Émeraude', color: '#2ECC71', segments: [[76, 85, 1000], [86, 100, 1500]], exit: { starss: 500_000, messages: 1000, voiceHours: 6 } },
-    { key: 'rubis', name: 'Rubis', color: '#E0245E', segments: [[101, 125, 2000], [126, 150, 2500]], exit: { starss: 1_000_000, questsPct: 40, groupLevel: 20 } },
-    { key: 'amethyste', name: 'Améthyste', color: '#9B59B6', segments: [[151, 175, 3000], [176, 200, 3500]], exit: { starss: 2_000_000, mythicPct: 30, questsPct: 50, messages: 3000 } },
-    { key: 'titane', name: 'Titane', color: '#8E9AAF', segments: [[201, 225, 4000], [226, 250, 4500]], exit: { starss: 3_000_000, groupLevel: 30, messages: 5000, voiceHours: 24, questsPct: 60, streakRecord: 10 } },
-    { key: 'legendaire', name: 'Légendaire', color: '#FF9F1C', segments: [[251, 275, 5000], [276, 300, 6000]], exit: { starss: 4_000_000, questsPct: 70, voiceHours: 48 } },
-    { key: 'mythique', name: 'Mythique', color: '#FF4D6D', segments: [[301, 325, 7000], [326, 350, 8000]], exit: { starss: 5_000_000, groupLevel: 40, questsPct: 75, messages: 10_000 } },
-    { key: 'master', name: 'Master', color: '#B517FF', segments: [[351, 375, 9000], [376, 400, 10_000]], exit: { starss: 7_500_000, questsPct: 80, voiceHours: 72, messages: 15_000 } },
-    { key: 'goat', name: 'GOAT', color: '#F5C542', segments: [[401, 450, 12_000], [451, 500, 15_000]], exit: { starss: 10_000_000, groupLevel: 50, questsPct: 85, starQuests: true, messages: 25_000, voiceHours: 100, streakRecord: 30 } },
-    { key: 'star', name: 'STAR', color: '#FFFFFF', segments: [[501, Number.POSITIVE_INFINITY, 30_000]] },
+    { key: 'sans-rang', name: 'Sans rang', color: '#3A3A3A', roleId: null, segments: [[0, 4, 0]] },
+    { key: 'bronze', name: 'Bronze', color: '#CD7F32', roleId: '1577452346441597010', segments: [[5, 10, 75]], exit: { starss: 10_000 } },
+    { key: 'argent', name: 'Argent', color: '#C0C0C0', roleId: '1515114241735000257', segments: [[11, 15, 100], [16, 20, 150]], exit: { starss: 25_000 } },
+    { key: 'or', name: 'Or', color: '#FFD700', roleId: '1515114240267124791', segments: [[21, 25, 200], [26, 30, 250]], exit: { starss: 50_000, messages: 300 } },
+    { key: 'platine', name: 'Platine', color: '#7FE5D9', roleId: '1515488100053160096', segments: [[31, 40, 300], [41, 50, 400]], exit: { starss: 100_000, voiceHours: 1 } },
+    { key: 'diamant', name: 'Diamant', color: '#4FC3F7', roleId: '1515114237318660096', segments: [[51, 60, 500], [61, 75, 750]], exit: { starss: 250_000, streakRecord: 3 } },
+    { key: 'emeraude', name: 'Émeraude', color: '#2ECC71', roleId: '1515119459293986920', segments: [[76, 85, 1000], [86, 100, 1500]], exit: { starss: 500_000, messages: 1000, voiceHours: 6 } },
+    { key: 'rubis', name: 'Rubis', color: '#E0245E', roleId: '1515119397566546096', segments: [[101, 125, 2000], [126, 150, 2500]], exit: { starss: 1_000_000, questsPct: 40, groupLevel: 20 } },
+    { key: 'amethyste', name: 'Améthyste', color: '#9B59B6', roleId: '1523676252580347997', segments: [[151, 175, 3000], [176, 200, 3500]], exit: { starss: 2_000_000, mythicPct: 30, questsPct: 50, messages: 3000 } },
+    { key: 'titane', name: 'Titane', color: '#8E9AAF', roleId: '1523676253561946113', segments: [[201, 225, 4000], [226, 250, 4500]], exit: { starss: 3_000_000, groupLevel: 30, messages: 5000, voiceHours: 24, questsPct: 60, streakRecord: 10 } },
+    { key: 'legendaire', name: 'Légendaire', color: '#FF9F1C', roleId: '1515119395939156139', segments: [[251, 275, 5000], [276, 300, 6000]], exit: { starss: 4_000_000, questsPct: 70, voiceHours: 48 } },
+    { key: 'mythique', name: 'Mythique', color: '#FF4D6D', roleId: '1515119395121135756', segments: [[301, 325, 7000], [326, 350, 8000]], exit: { starss: 5_000_000, groupLevel: 40, questsPct: 75, messages: 10_000 } },
+    { key: 'master', name: 'Master', color: '#B517FF', roleId: '1515119394420686898', segments: [[351, 375, 9000], [376, 400, 10_000]], exit: { starss: 7_500_000, questsPct: 80, voiceHours: 72, messages: 15_000 } },
+    { key: 'goat', name: 'GOAT', color: '#F5C542', roleId: '1515119389018558464', segments: [[401, 450, 12_000], [451, 500, 15_000]], exit: { starss: 10_000_000, groupLevel: 50, questsPct: 85, starQuests: true, messages: 25_000, voiceHours: 100, streakRecord: 30 } },
+    { key: 'star', name: 'STAR', color: '#FFFFFF', roleId: '1515119392118013972', segments: [[501, Number.POSITIVE_INFINITY, 30_000]] },
 ];
 
 /** Niveaux 1 à 5 : 10, 20, 30, 40, 50 XP (cas particulier du palier Bronze). */
@@ -73,7 +76,8 @@ export function xpCostOfLevel(level: number): number {
 }
 
 export function rankIndexForLevel(level: number): number {
-    const lvl = Math.max(1, level);
+    const lvl = Math.max(0, level);
+    if (lvl < 5) return 0;
     for (let i = 0; i < RANKS.length; i++) {
         if (lvl <= rankMaxLevel(i)) return i;
     }

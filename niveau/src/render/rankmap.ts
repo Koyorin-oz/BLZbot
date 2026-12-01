@@ -48,8 +48,12 @@ export async function renderRankMap(currentRankIndex: number): Promise<Buffer> {
         ctx.fillStyle = '#b8bfdc';
         ctx.font = FONT(17);
         const max = rankMaxLevel(i);
-        ctx.fillText(`Niveaux ${rankMinLevel(i)}${Number.isFinite(max) ? ` à ${max}` : '+'}`, x + 100, y + 76);
-        const xpTxt = r.segments.filter(([, , c]) => c > 0 || r.key === 'bronze').map(([a, b, c]) => (c ? `${a}${Number.isFinite(b) ? `-${b}` : '+'} : ${fmtN(c)} XP` : '1-5 : 10 à 50 XP')).join('  ·  ');
+        ctx.fillText(i === 0 ? 'Niveaux 0 à 4' : `Niveaux ${rankMinLevel(i)}${Number.isFinite(max) ? ` à ${max}` : '+'}`, x + 100, y + 76);
+        const xpTxt = r.key === 'sans-rang'
+            ? '10 à 40 XP par niveau (niveaux 1 à 4)'
+            : r.key === 'bronze'
+                ? 'Niveau 5 : 50 XP · niveaux 6-10 : 75 XP'
+                : r.segments.filter(([, , c]) => c > 0).map(([a, b, c]) => `${a}${Number.isFinite(b) ? `-${b}` : '+'} : ${fmtN(c)} XP`).join('  ·  ');
         ctx.font = FONT(14);
         ctx.fillText(wrapLines(ctx, xpTxt, cellW - 40)[0] ?? '', x + 24, y + 112);
         const second = wrapLines(ctx, xpTxt, cellW - 40)[1];
@@ -57,11 +61,14 @@ export async function renderRankMap(currentRankIndex: number): Promise<Buffer> {
 
         ctx.fillStyle = '#ffd166';
         ctx.font = FONT(16, true);
-        ctx.fillText(r.exit ? 'Pour passer au rang suivant :' : 'Rang maximum', x + 24, y + 166);
+        ctx.fillText(r.key === 'sans-rang' ? 'Attribution automatique :' : r.exit ? 'Pour passer au rang suivant :' : 'Rang maximum', x + 24, y + 166);
         ctx.fillStyle = '#ffffff';
         ctx.font = FONT(15);
         let yy = y + 190;
-        for (const line of r.exit ? describeCondition(r.exit) : ['Aucune limite : 30 000 XP par niveau']) {
+        const conditions = r.key === 'sans-rang'
+            ? ['Bronze au niveau 5 ; aucun rôle avant ce niveau']
+            : r.exit ? describeCondition(r.exit) : ['Aucune limite : 30 000 XP par niveau'];
+        for (const line of conditions) {
             for (const l of wrapLines(ctx, `• ${line}`, cellW - 48)) { ctx.fillText(l, x + 24, yy); yy += 20; }
         }
     }

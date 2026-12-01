@@ -36,8 +36,9 @@ const bg = (slug: string, w: number, h: number, priority: Priority, use: string,
 const icon = (slug: string, size: number, priority: Priority, use: string, hint = 'PNG transparent, sujet centré avec ~8 % de marge.'): AssetSpec =>
     ({ slug, kind: 'icon', w: size, h: size, priority, use, hint });
 
-const RANK_SLUGS = ['bronze', 'argent', 'or', 'platine', 'diamant', 'emeraude', 'rubis', 'amethyste', 'titane', 'legendaire', 'mythique', 'master', 'goat', 'star'] as const;
+const RANK_SLUGS = ['sans-rang', 'bronze', 'argent', 'or', 'platine', 'diamant', 'emeraude', 'rubis', 'amethyste', 'titane', 'legendaire', 'mythique', 'master', 'goat', 'star'] as const;
 const RANK_LABEL: Record<(typeof RANK_SLUGS)[number], string> = {
+    'sans-rang': 'Sans rang',
     bronze: 'Bronze', argent: 'Argent', or: 'Or', platine: 'Platine', diamant: 'Diamant', emeraude: 'Émeraude', rubis: 'Rubis',
     amethyste: 'Améthyste', titane: 'Titane', legendaire: 'Légendaire', mythique: 'Mythique', master: 'Master', goat: 'GOAT', star: 'STAR',
 };
@@ -52,7 +53,9 @@ export const ASSETS: AssetSpec[] = [
     bg('bg-noel-quests', 1000, 460, 2, '/noel quetes'),
     bg('bg-calendar', 1000, 720, 2, 'Calendrier de l’Avent'),
     // ── Emblèmes de rang ──
-    ...RANK_SLUGS.map((r) => icon(`rank-${r}`, 256, 1, `Emblème du rang ${RANK_LABEL[r]} (profil, carte des rangs, annonces)`, 'PNG transparent 256×256, style cohérent entre les 14 rangs (même forme, matière différente).')),
+    ...RANK_SLUGS.map((r) => icon(`rank-${r}`, 256, 1, `Emblème du rang ${RANK_LABEL[r]} (profil, carte des rangs, annonces)`, r === 'sans-rang'
+        ? 'PNG transparent 256×256, écusson de pierre gris très foncé, texture minérale discrète.'
+        : 'PNG transparent 256×256, même forme que les autres rangs, matière adaptée à son nom.')),
     // ── Icônes générales ──
     icon('icon-star-yellow', 128, 1, 'Étoiles communes de Noël (barre d’étoiles, traîneau)'),
     icon('icon-star-red', 128, 1, 'Étoiles rouges de Noël'),

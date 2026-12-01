@@ -16,7 +16,7 @@ export interface XpResult {
 
 /** Un joueur est bloqué quand il a atteint le dernier niveau de son rang (sauf STAR). */
 export function isBlocked(user: Pick<UserRow, 'level' | 'rank_index'>): boolean {
-    return !isLastRank(user.rank_index) && user.level >= rankMaxLevel(user.rank_index);
+    return user.rank_index > 0 && !isLastRank(user.rank_index) && user.level >= rankMaxLevel(user.rank_index);
 }
 
 /**
@@ -30,6 +30,7 @@ export function grantXp(userId: string, amount: number, source: XpSource): XpRes
     if (add <= 0) return res;
     const user = getUser(userId);
     let { level, xp, pending_xp: pending } = user;
+    let rankIndex = user.rank_index;
     let remaining = add;
 
     if (isBlocked(user)) {
@@ -47,7 +48,8 @@ export function grantXp(userId: string, amount: number, source: XpSource): XpRes
         level++;
         xp = 0;
         res.gained++;
-        if (!isLastRank(user.rank_index) && level >= rankMaxLevel(user.rank_index)) {
+        if (rankIndex === 0 && level >= 5) rankIndex = 1;
+        if (rankIndex > 0 && !isLastRank(rankIndex) && level >= rankMaxLevel(rankIndex)) {
             // Palier atteint : barre pleine, on attend la promotion.
             xp = xpCostOfLevel(level + 1);
             res.blocked = true;
@@ -58,7 +60,8 @@ export function grantXp(userId: string, amount: number, source: XpSource): XpRes
         }
     }
 
-    setColumns(userId, { level, xp, pending_xp: pending });
+    setColumns(userId, { level, xp, pending_xp: pending, ...(rankIndex !== user.rank_index ? { rank_index: rankIndex } : {}) });
+    if (rankIndex !== user.rank_index) bus.emitT('rankUp', { userId, rankIndex });
     if (res.gained > 0) bus.emitT('levelUp', { userId, gained: res.gained, level });
     return res;
 }
@@ -104,7 +107,7 @@ export function evaluateConditions(user: UserRow, cond: RankCondition, quests: Q
 }
 
 export type PromoteResult =
-    | { ok: true; rankIndex: number; level: number; appliedPending: number }
+    | { ok: true; rankIndex: number; level: number; appliedPending: number; starssPaid: number }
     | { ok: false; reason: 'max' | 'not_at_cap' | 'conditions'; lines?: ConditionLine[] };
 
 /** Passage au rang suivant : vérifie, paie et débloque (puis applique l'XP mise de côté). */
@@ -124,5 +127,5 @@ export function promote(userId: string, quests: QuestStats): PromoteResult {
     bus.emitT('rankUp', { userId, rankIndex });
     bus.emitT('levelUp', { userId, gained: 1, level });
     if (pending > 0) grantXp(userId, pending, 'reward');
-    return { ok: true, rankIndex, level, appliedPending: pending };
+    return { ok: true, rankIndex, level, appliedPending: pending, starssPaid: cond.starss };
 }

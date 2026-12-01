@@ -1,8 +1,9 @@
 // DESTINATION: niveau/src/services/roles.ts
-import type { Client, Guild, GuildMember } from 'discord.js';
+import type { Client, Guild, GuildMember, Role } from 'discord.js';
 import { RANKS } from '../config/ranks';
 import logger = require('../utils/logger');
 import { getSlashDeployGuildIds } from '../../../blzbot-env';
+import db from '../database/database';
 
 /** Guildes sur lesquelles le bot applique les rôles de rang / de Noël. */
 export function targetGuildIds(client: Client): string[] {
@@ -21,17 +22,85 @@ export async function findOrCreateRole(guild: Guild, name: string, color?: strin
     }
 }
 
-/** Donne le rôle du rang courant et retire les autres rôles de rang. */
-export async function syncRankRole(member: GuildMember, rankIndex: number): Promise<void> {
+const rankRoleIds = (): Set<string> => new Set(RANKS.flatMap((rank) => rank.roleId ? [rank.roleId] : []));
+
+/** Attribue le rôle configuré du rang et retire les autres rôles de rang configurés. */
+export async function syncRankRole(member: GuildMember, rankIndex: number, roleCache?: Map<string, Role | null>): Promise<void> {
     try {
         const guild = member.guild;
-        const target = await findOrCreateRole(guild, RANKS[rankIndex].name, RANKS[rankIndex].color);
-        const rankNames = new Set(RANKS.map((r) => r.name));
-        const toRemove = member.roles.cache.filter((r) => rankNames.has(r.name) && r.id !== target?.id);
+        const rank = RANKS[rankIndex];
+        if (!rank) {
+            logger.warn(`[roles] rang invalide ${rankIndex} pour ${member.id}`);
+            return;
+        }
+        const roleId = rank.roleId;
+        const target = roleId
+            ? roleCache?.has(roleId)
+                ? roleCache.get(roleId) ?? null
+                : guild.roles.cache.get(roleId) ?? await guild.roles.fetch(roleId).catch(() => null)
+            : null;
+        if (roleId && !target) {
+            logger.warn(`[roles] rôle configuré ${rank.name} (${roleId}) introuvable sur ${guild.name}`);
+            return;
+        }
+        const ids = rankRoleIds();
+        const toRemove = member.roles.cache.filter((r) => ids.has(r.id) && r.id !== target?.id);
         if (toRemove.size) await member.roles.remove(toRemove, 'Changement de rang');
         if (target && !member.roles.cache.has(target.id)) await member.roles.add(target, 'Changement de rang');
     } catch (e) {
         logger.warn(`[roles] sync rang impossible pour ${member.id} : ${(e as Error).message}`);
+    }
+}
+
+/** Vérifie les IDs configurés et réconcilie les rôles de tous les membres au démarrage. */
+export async function syncRankRolesOnStartup(client: Client): Promise<void> {
+    const rows = db.prepare('SELECT id, rank_index FROM users').all() as Array<{ id: string; rank_index: number }>;
+    const rankByUser = new Map(rows.map((row) => [row.id, row.rank_index]));
+
+    for (const guildId of targetGuildIds(client)) {
+        let guild = client.guilds.cache.get(guildId);
+        if (!guild) {
+            try {
+                guild = await client.guilds.fetch(guildId);
+            } catch (error) {
+                logger.warn(`[roles] serveur ${guildId} inaccessible au démarrage : ${(error as Error).message}`);
+                continue;
+            }
+        }
+
+        const roles = new Map<string, Role | null>();
+        for (const rank of RANKS) {
+            if (!rank.roleId) continue;
+            const role = guild.roles.cache.get(rank.roleId) ?? await guild.roles.fetch(rank.roleId).catch(() => null);
+            roles.set(rank.roleId, role);
+            if (!role) logger.warn(`[roles] rôle ${rank.name} (${rank.roleId}) absent sur ${guild.name}`);
+        }
+
+        let members;
+        let allMembersFetched = true;
+        try {
+            members = await guild.members.fetch();
+        } catch (error) {
+            logger.warn(`[roles] membres de ${guild.name} non récupérés : ${(error as Error).message}`);
+            members = guild.members.cache;
+            allMembersFetched = false;
+        }
+        if (!allMembersFetched) {
+            for (const userId of rankByUser.keys()) {
+                if (members.has(userId)) continue;
+                try {
+                    const member = await guild.members.fetch(userId);
+                    members.set(member.id, member);
+                } catch {
+                    // Les utilisateurs enregistrés qui ne sont pas dans ce serveur n'ont rien à synchroniser.
+                }
+            }
+        }
+
+        for (const member of members.values()) {
+            await syncRankRole(member, rankByUser.get(member.id) ?? 0, roles);
+        }
+        logger.info(`[roles] rangs synchronisés sur ${guild.name} (${members.size} membres)`);
     }
 }
 

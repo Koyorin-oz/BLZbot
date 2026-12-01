@@ -69,11 +69,12 @@ export async function drawRankEmblem(ctx: CanvasRenderingContext2D, cx: number, 
     const label = rank.name.slice(0, 1);
     const w = size, h = size * 1.15;
     const grad = ctx.createLinearGradient(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2);
-    grad.addColorStop(0, '#ffffff');
+    const stone = rank.key === 'sans-rang';
+    grad.addColorStop(0, stone ? '#777777' : '#ffffff');
     grad.addColorStop(0.35, color);
-    grad.addColorStop(1, '#00000066');
+    grad.addColorStop(1, stone ? '#111111' : '#00000066');
     ctx.save();
-    ctx.shadowColor = color;
+    ctx.shadowColor = stone ? '#111111' : color;
     ctx.shadowBlur = size * 0.25;
     ctx.beginPath();
     ctx.moveTo(cx, cy - h / 2);
@@ -87,8 +88,20 @@ export async function drawRankEmblem(ctx: CanvasRenderingContext2D, cx: number, 
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.lineWidth = size * 0.04;
-    ctx.strokeStyle = '#ffffffcc';
+    ctx.strokeStyle = stone ? '#a0a0a088' : '#ffffffcc';
     ctx.stroke();
+    if (stone) {
+        ctx.beginPath();
+        ctx.moveTo(cx - size * 0.19, cy - size * 0.12);
+        ctx.lineTo(cx - size * 0.04, cy + size * 0.02);
+        ctx.lineTo(cx - size * 0.12, cy + size * 0.23);
+        ctx.moveTo(cx + size * 0.19, cy - size * 0.04);
+        ctx.lineTo(cx + size * 0.05, cy + size * 0.1);
+        ctx.lineTo(cx + size * 0.15, cy + size * 0.24);
+        ctx.strokeStyle = '#d0d0d044';
+        ctx.lineWidth = size * 0.018;
+        ctx.stroke();
+    }
     ctx.fillStyle = '#10131ccc';
     ctx.font = TITLE(size * 0.5);
     ctx.textAlign = 'center';

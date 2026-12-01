@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { RANKS } from '../../niveau/src/config/ranks';
+import { RANKS, rankIndexForLevel } from '../../niveau/src/config/ranks';
 import { renderGroup } from '../../niveau/src/render/group';
 import { renderLevelUp, renderRankUp } from '../../niveau/src/render/announce';
 import { renderLeaderboard } from '../../niveau/src/render/leaderboard';
@@ -21,7 +21,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const save = (name: string, buf: Buffer): void => { fs.writeFileSync(path.join(OUT, `${name}.png`), buf); console.log(`✔ preview/${name}.png`); };
 
 const statuses: DayStatus[] = ['success', 'success', 'failed', 'success', 'open', ...Array<DayStatus>(19).fill('future')];
-const rank = RANKS[3];
+const rank = RANKS[4];
 const emblem = { key: rank.key, color: rank.color, name: rank.name };
 
 async function main(): Promise<void> {
@@ -46,14 +46,17 @@ async function main(): Promise<void> {
         { rarity: 'mythique', label: 'Mythique', color: '#EF4444', title: null, progress: 0, goal: 1, progressText: '', rewardText: '', done: 7, total: 7 },
         { rarity: 'star', label: 'Star', color: '#FACC15', title: 'Faire 200h de vocal', progress: 1200, goal: 12000, progressText: '20.0 h / 200 h', rewardText: '30 000 XP', done: 0, total: 4 },
     ] }));
-    save('classement', await renderLeaderboard({ title: 'Classement starss', accent: '#f1c40f', rows: ['Roxxor', 'Luna', 'Max', 'Sam', 'Jade', 'Noa'].map((n, i) => ({ name: n, value: `${(1_200_000 - i * 180_000).toLocaleString('fr-FR')} starss`, sub: `niveau ${40 - i * 4} · ${RANKS[Math.max(0, 4 - i)].name}`, ratio: 1 - i * 0.15 })) }));
+    save('classement', await renderLeaderboard({ title: 'Classement starss', accent: '#f1c40f', rows: ['Roxxor', 'Luna', 'Max', 'Sam', 'Jade', 'Noa'].map((n, i) => {
+        const level = 40 - i * 4;
+        return { name: n, value: `${(1_200_000 - i * 180_000).toLocaleString('fr-FR')} starss`, sub: `niveau ${level} · ${RANKS[rankIndexForLevel(level)].name}`, ratio: 1 - i * 0.15 };
+    }) }));
     save('groupe', await renderGroup({ name: 'Les Elfes', level: 12, maxLevel: 50, into: 800, next: 2000, totalTp: 21_300, bonusPct: 12, members: [
         { name: 'Roxxor', tp: 9000, owner: true }, { name: 'Luna', tp: 6200, owner: false }, { name: 'Max', tp: 4100, owner: false }, { name: 'Sam', tp: 2000, owner: false }] }));
     save('niveau-superieur', await renderLevelUp({ name: 'Roxxor', level: 37, ratio: 0.6, blocked: false, rank: emblem }));
     save('nouveau-rang', await renderRankUp({ name: 'Roxxor', rank: emblem }));
-    const user = { id: '1', username: 'Roxxor', xp: 250, level: 50, rank_index: 3, pending_xp: 0, starss: 12000, tp: 0, messages: 1200, voice_minutes: 300, images: 3, minigames_won: 2, streak: 12, streak_record: 20, streak_validated_date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date()), streak_today_date: null, streak_today_messages: 0, streak_today_voice: 0, xp_boost_until: 0, starss_boost_until: 0, last_pay_ms: 0, last_buy_xp_boost_ms: 0, last_buy_starss_boost_ms: 0, shown_achievements: '[]', created_at: 0 };
+    const user = { id: '1', username: 'Roxxor', xp: 250, level: 50, rank_index: 4, pending_xp: 0, starss: 12000, tp: 0, messages: 1200, voice_minutes: 300, images: 3, minigames_won: 2, streak: 12, streak_record: 20, streak_validated_date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date()), streak_today_date: null, streak_today_messages: 0, streak_today_voice: 0, xp_boost_until: 0, starss_boost_until: 0, last_pay_ms: 0, last_buy_xp_boost_ms: 0, last_buy_starss_boost_ms: 0, shown_achievements: '[]', created_at: 0 };
     save('profil', await renderProfile({ user, displayName: 'Roxxor', avatarUrl: '', group: null, achievements: ['c_salut', 'noel:msg50'] }));
-    save('carte-des-rangs', await renderRankMap(3));
+    save('carte-des-rangs', await renderRankMap(4));
     save('calendrier', await renderCalendar(5, [1, 2, 3]));
     console.log(`\nAperçus dans ${OUT}`);
 }

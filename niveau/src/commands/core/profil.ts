@@ -36,7 +36,7 @@ function profileButtons(targetId: string, viewerId: string, user: ReturnType<typ
             new ButtonBuilder().setCustomId(`${PREFIX}map:${targetId}`).setLabel('Carte des rangs').setEmoji('🗺️').setStyle(ButtonStyle.Secondary),
         ),
     ];
-    if (targetId === viewerId && !isLastRank(user.rank_index)) {
+    if (targetId === viewerId && user.rank_index > 0 && !isLastRank(user.rank_index)) {
         rows.push(row(
             new ButtonBuilder()
                 .setCustomId(`${PREFIX}rank:${targetId}`)
@@ -153,6 +153,15 @@ export function achievementsView(targetId: string, name: string, editable: boole
 
 export function rankView(userId: string) {
     const user = getUser(userId);
+    if (user.rank_index === 0) {
+        return card({
+            title: '🪨 Sans rang',
+            description: user.level < 5
+                ? `Tu es sans rang jusqu’au niveau 4. Le rang **Bronze** et son rôle seront attribués automatiquement au niveau 5.`
+                : 'Le rang Bronze sera attribué automatiquement au niveau 5.',
+            color: hexToInt(RANKS[0].color),
+        });
+    }
     if (isLastRank(user.rank_index)) {
         return card({ title: '⭐ Rang STAR', description: 'Tu as atteint le rang maximum. Les niveaux continuent sans limite (30 000 XP par niveau).', color: COLORS.warn });
     }
@@ -166,12 +175,13 @@ export function rankView(userId: string) {
             (blocked
                 ? '**Tu as atteint le palier.** Remplis les conditions puis passe au rang suivant. Tant que tu es bloqué, tes messages et ton vocal ne rapportent plus d’XP (les récompenses sont mises de côté).'
                 : `Atteins d’abord le **niveau ${rankMaxLevel(user.rank_index)}** (niveau actuel : ${user.level}).`)
+            + `\n\n💸 Le passage est payant : **${money(cond.starss)} starss** seront débités si tu confirmes.`
             + `\n\n${lines.map((l) => `${l.ok ? '✅' : '❌'} ${l.label} : **${l.current}** / ${l.required}`).join('\n')}`
             + (user.pending_xp ? `\n\n💤 XP en attente : **${fmt(user.pending_xp)}** (créditée au passage de rang)` : ''),
         color: blocked ? COLORS.ok : COLORS.main,
         rows: [row(new ButtonBuilder()
             .setCustomId(`${PREFIX}promote:${userId}`)
-            .setLabel(`Passer ${next.name} (${fmt(cond.starss)} starss)`)
+            .setLabel(`Acheter ${next.name} (${money(cond.starss)} starss)`)
             .setEmoji('⬆️')
             .setStyle(ButtonStyle.Success)
             .setDisabled(!blocked || lines.some((l) => !l.ok)))] as never,
@@ -242,7 +252,7 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
             if (!res.ok) { await interaction.update(v2Edit(rankView(targetId)) as never); return; }
             await interaction.update(v2Edit(card({
                 title: `🏆 Rang ${RANKS[res.rankIndex].name} atteint !`,
-                description: `Tu passes **niveau ${res.level}**.${res.appliedPending ? `\n💤 ${fmt(res.appliedPending)} XP mises de côté ont été créditées.` : ''}`,
+                description: `Tu passes **niveau ${res.level}**.\n💸 **${money(res.starssPaid)} starss** ont été débités.${res.appliedPending ? `\n💤 ${fmt(res.appliedPending)} XP mises de côté ont été créditées.` : ''}`,
                 color: COLORS.ok,
             })) as never);
             return;
