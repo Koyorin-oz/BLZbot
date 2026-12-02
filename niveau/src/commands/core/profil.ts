@@ -193,7 +193,7 @@ export function rankView(userId: string) {
         color: blocked ? COLORS.ok : COLORS.main,
         rows: [row(new ButtonBuilder()
             .setCustomId(`${PREFIX}promote:${userId}`)
-            .setLabel(`Acheter ${next.name} (${money(cond.starss)} starss)`)
+            .setLabel(`Acheter ${next.name} (Il vous restera ${money(user.starss - cond.starss)} starss)`)
             .setEmoji('⬆️')
             .setStyle(ButtonStyle.Success)
             .setDisabled(!blocked || lines.some((l) => !l.ok)))] as never,
