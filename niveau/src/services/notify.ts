@@ -3,10 +3,11 @@ import type { Client } from 'discord.js';
 import { env } from '../config/env';
 import { RANKS } from '../config/ranks';
 import { bus } from './bus';
-import { QUEST_BY_KEY } from './quests/definitions';
+import { QUEST_BY_KEY, RARITY_META } from './quests/definitions';
 import { findUser } from './users';
 import { AttachmentBuilder } from 'discord.js';
-import { renderLevelUp, renderRankUp } from '../render/announce';
+import { renderLevelUp, renderQuestComplete, renderRankUp, renderStreak } from '../render/announce';
+import { PALETTE } from '../render/theme';
 import { COLORS, card, hexToInt, v2 } from '../ui/containers';
 import { isBlocked } from './progression';
 import { xpCostOfLevel } from '../config/ranks';
@@ -44,7 +45,68 @@ async function announce(client: Client, userId: string, kind: 'level' | 'rank', 
     }
 }
 
-/** Branche les notifications (niveau / rang / quête) et la synchro des rôles de rang. */
+async function announceStreak(client: Client, userId: string, streak: number, reward: number): Promise<void> {
+    const channelId = env.channels.streak;
+    if (!channelId) return;
+    const user = findUser(userId);
+    if (!user) return;
+    const rank = RANKS[user.rank_index];
+    if (!rank) {
+        logger.warn(`[notify] rang invalide ${user.rank_index} pour l'annonce de streak de ${userId}`);
+        return;
+    }
+    const ping = shouldPing(userId, 'notify_streak') ? userId : undefined;
+    const discordUser = await client.users.fetch(userId).catch(() => null);
+    const name = discordUser?.globalName ?? discordUser?.username ?? user.username;
+    const base = { name, avatarUrl: discordUser?.displayAvatarURL({ extension: 'png', size: 128 }), rank: { key: rank.key, color: rank.color, name: rank.name } };
+    try {
+        const png = await renderStreak({ ...base, streak, reward });
+        await sendSafe(client, channelId, v2(card({ image: 'annonce.png', imageAlt: `${name} valide une streak de ${streak} jour${streak > 1 ? 's' : ''}`, color: hexToInt(PALETTE.gold), footer: `<@${userId}>` }), {
+            files: [new AttachmentBuilder(png, { name: 'annonce.png' })],
+            mentions: ping ? [ping] : [],
+        }));
+    } catch (e) {
+        logger.warn(`[notify] annonce de streak en image impossible : ${(e as Error).message}`);
+        await send(client, channelId, `🔥 <@${userId}> valide sa streak : **${streak} jour${streak > 1 ? 's' : ''}**${reward ? ` (+${reward.toLocaleString('fr-FR')} starss)` : ''}`, COLORS.warn, ping);
+    }
+}
+
+async function announceQuest(client: Client, userId: string, questKey: string): Promise<void> {
+    const channelId = env.channels.quest;
+    const def = QUEST_BY_KEY.get(questKey);
+    const user = findUser(userId);
+    if (!channelId || !def || !user) return;
+    const rank = RANKS[user.rank_index];
+    if (!rank) {
+        logger.warn(`[notify] rang invalide ${user.rank_index} pour l'annonce de quête de ${userId}`);
+        return;
+    }
+    const ping = shouldPing(userId, 'notify_quest_complete') ? userId : undefined;
+    const discordUser = await client.users.fetch(userId).catch(() => null);
+    const name = discordUser?.globalName ?? discordUser?.username ?? user.username;
+    const base = { name, avatarUrl: discordUser?.displayAvatarURL({ extension: 'png', size: 128 }), rank: { key: rank.key, color: rank.color, name: rank.name } };
+    const rarity = RARITY_META[def.rarity];
+    const fallback = `✅ <@${userId}> a terminé la quête : **${def.title}**`;
+    try {
+        const png = await renderQuestComplete({
+            ...base,
+            title: def.title,
+            rarityLabel: rarity.label,
+            rarityColor: rarity.color,
+            starss: def.reward.starss,
+            xp: def.reward.xp,
+        });
+        await sendSafe(client, channelId, v2(card({ image: 'annonce.png', imageAlt: `${name} termine la quête ${def.title}`, color: hexToInt(rarity.color), footer: `<@${userId}>` }), {
+            files: [new AttachmentBuilder(png, { name: 'annonce.png' })],
+            mentions: ping ? [ping] : [],
+        }));
+    } catch (e) {
+        logger.warn(`[notify] annonce de quête en image impossible : ${(e as Error).message}`);
+        await send(client, channelId, fallback, COLORS.ok, ping);
+    }
+}
+
+/** Branche les annonces (niveau / rang / streak / quête) et la synchro des rôles de rang. */
 export function initNotifications(client: Client): void {
     bus.onT('levelUp', ({ userId, level }) => { void announce(client, userId, 'level', level); });
     bus.onT('rankUp', ({ userId, rankIndex }) => {
@@ -56,14 +118,9 @@ export function initNotifications(client: Client): void {
             }
         })();
     });
-    bus.onT('questDone', ({ userId, questKey }) => {
-        const def = QUEST_BY_KEY.get(questKey);
-        if (def) void send(client, env.channels.quest, `✅ <@${userId}> a terminé la quête : **${def.title}**`, COLORS.ok, shouldPing(userId, 'notify_quest_complete') ? userId : undefined);
-    });
+    bus.onT('questDone', ({ userId, questKey }) => { void announceQuest(client, userId, questKey); });
 }
 
 export async function notifyStreak(client: Client, userId: string, streak: number, reward: number): Promise<void> {
-    const u = findUser(userId);
-    if (!u) return;
-    await send(client, env.channels.streak, `🔥 <@${userId}> valide sa streak : **${streak} jour${streak > 1 ? 's' : ''}**${reward ? ` (+${reward.toLocaleString('fr-FR')} starss)` : ''}`, COLORS.warn, shouldPing(userId, 'notify_streak') ? userId : undefined);
+    await announceStreak(client, userId, streak, reward);
 }

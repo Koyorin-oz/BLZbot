@@ -409,6 +409,8 @@ test('Canvas : tous les rendus produisent un PNG (sans aucun asset fourni)', asy
         grpR.renderGroup({ name: 'G', level: 0, maxLevel: 50, into: 0, next: 100, totalTp: 0, bonusPct: 0, members: [{ name: 'A', tp: 0, owner: true }] }),
         annR.renderLevelUp({ name: 'A', level: 3, ratio: 0.5, blocked: false, rank: emblem }),
         annR.renderRankUp({ name: 'A', rank: emblem }),
+        annR.renderStreak({ name: 'A', streak: 12, reward: 1000, rank: emblem }),
+        annR.renderQuestComplete({ name: 'A', title: 'Envoyer 100 messages', rarityLabel: 'Rare', rarityColor: '#3B82F6', starss: 5000, rank: emblem }),
         qR.renderQuests({ name: 'A', totalPct: 0, totalDone: 0, total: 44, rows: [] }),
     ]);
     out.forEach((b, i) => assert.ok(isPng(b), `rendu #${i} n'est pas un PNG`));
