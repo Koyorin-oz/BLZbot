@@ -382,7 +382,13 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
     assertV2(ui.v2(noelView.container, { files: noelView.files }), 'quêtes de Noël');
     assert.ok(JSON.stringify(noelView.container.toJSON()).includes('Rafraîchir'), 'bouton de rafraîchissement des quêtes de Noël');
     assertV2(ui.v2(prof.achievementsView('v1', 'Test', true)), 'succès');
-    assertV2(ui.v2(prof.rankView('v1')), 'rang');
+    const insufficientRankView = prof.rankView('v1');
+    assertV2(ui.v2(insufficientRankView), 'rang');
+    const money = (require('../niveau/src/commands/_shared') as typeof import('../niveau/src/commands/_shared')).money;
+    assert.ok(JSON.stringify(insufficientRankView.toJSON()).includes(`Acheter Platine (${money(50_000)})`));
+    users.setColumns('v1', { starss: 60_000 });
+    const affordableRankView = prof.rankView('v1');
+    assert.ok(JSON.stringify(affordableRankView.toJSON()).includes(`Il vous restera ${money(10_000)}`));
     assertV2(ui.ok('ok'), 'ok');
     assertV2(ui.fail('ko'), 'fail');
     assertV2(ui.v2(ui.card({ image: 'profil.png', rows: [ui.row(new (require('discord.js').ButtonBuilder)().setCustomId('a').setLabel('a').setStyle(2))] as never })), 'profil');

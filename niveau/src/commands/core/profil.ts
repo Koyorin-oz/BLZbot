@@ -181,6 +181,9 @@ export function rankView(userId: string) {
     const lines = evaluateConditions(user, cond, getQuestStats(userId));
     const blocked = isBlocked(user);
     const next = RANKS[user.rank_index + 1];
+    const purchaseLabel = user.starss >= cond.starss
+        ? `Acheter ${next.name} (Il vous restera ${money(user.starss - cond.starss)})`
+        : `Acheter ${next.name} (${money(cond.starss)})`;
     return card({
         title: `⬆️ Passage ${RANKS[user.rank_index].name} → ${next.name}`,
         description:
@@ -193,7 +196,7 @@ export function rankView(userId: string) {
         color: blocked ? COLORS.ok : COLORS.main,
         rows: [row(new ButtonBuilder()
             .setCustomId(`${PREFIX}promote:${userId}`)
-            .setLabel(`Acheter ${next.name} (Il vous restera ${money(user.starss - cond.starss)} starss)`)
+            .setLabel(purchaseLabel)
             .setEmoji('⬆️')
             .setStyle(ButtonStyle.Success)
             .setDisabled(!blocked || lines.some((l) => !l.ok)))] as never,
