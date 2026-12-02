@@ -59,6 +59,14 @@ CREATE INDEX IF NOT EXISTS idx_group_members_group ON group_members(group_id);
 
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 
+-- Préférences de notifications (/parametres). Pas de ligne = ACTIVÉ (comportement historique : défaut 1).
+CREATE TABLE IF NOT EXISTS user_settings (
+    user_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+
 -- ───────── Event Noël ─────────
 CREATE TABLE IF NOT EXISTS noel_user (
     user_id TEXT PRIMARY KEY,

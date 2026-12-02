@@ -1,9 +1,9 @@
-// DESTINATION: niveau/src/commands/misc/minijeu.ts  (remplace minijeu.js)
 import { ButtonBuilder, ButtonInteraction, ButtonStyle, ChatInputCommandInteraction, SlashCommandBuilder } from 'discord.js';
 import db from '../../database/database';
 import { bus } from '../../services/bus';
 import { grantStarss } from '../../services/economy';
 import { C4_COLS, C4_ROWS, Cell, c4ColumnFull, c4Drop, c4Winner, newConnect4, newTicTacToe, tttWinner } from '../../services/minigames';
+import { shouldPing } from '../../services/settings';
 import { addToColumn, getUser } from '../../services/users';
 import { COLORS, card, fail, row, v2, v2Edit } from '../../ui/containers';
 import { fmt } from '../../utils/time';
@@ -78,7 +78,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
             new ButtonBuilder().setCustomId(`${PREFIX}accept`).setLabel('Accepter').setStyle(ButtonStyle.Success),
             new ButtonBuilder().setCustomId(`${PREFIX}decline`).setLabel('Refuser').setStyle(ButtonStyle.Danger),
         )] as never,
-    }), { mentions: [opp.id] }) as never);
+    }), { mentions: shouldPing(opp.id, 'notify_minigame_invite') ? [opp.id] : [] }) as never);
     const msg = await interaction.fetchReply();
     games.set(msg.id, { kind, players: [interaction.user.id, opp.id], turn: 0, board: kind === 'morpion' ? newTicTacToe() : newConnect4(), bet, last: Date.now(), started: false });
     setTimeout(() => {

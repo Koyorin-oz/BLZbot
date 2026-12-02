@@ -3,6 +3,7 @@ import { ButtonBuilder, ButtonInteraction, ButtonStyle, ChatInputCommandInteract
 import {
     MAX_GROUP_SIZE, addMember, createGroup, disbandGroup, getGroupInfo, getGroupOfUser, kickMember, leaveGroup,
 } from '../../services/groups';
+import { shouldPing } from '../../services/settings';
 import { getUser } from '../../services/users';
 import { COLORS, card, fail, ok, row, v2, v2Edit } from '../../ui/containers';
 import { groupViewFor } from '../core/profil';
@@ -49,7 +50,7 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
                     new ButtonBuilder().setCustomId(`${PREFIX}accept:${g.id}:${target.id}`).setLabel('Rejoindre').setStyle(ButtonStyle.Success),
                     new ButtonBuilder().setCustomId(`${PREFIX}decline:${g.id}:${target.id}`).setLabel('Refuser').setStyle(ButtonStyle.Danger),
                 )] as never,
-            }), { mentions: [target.id] }));
+            }), { mentions: shouldPing(target.id, 'notify_group_invite') ? [target.id] : [] }));
             return;
         }
         case 'quitter': {

@@ -87,7 +87,6 @@ export const OBSOLETE_COMMAND_NAMES = new Set([
     'membre',
     'money',
     'noel-profil',
-    'parametres',
     'passeport',
     'ping',
     'prc',
