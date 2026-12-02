@@ -13,6 +13,8 @@ process.env.NOEL_START = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Pa
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const ranks = require('../niveau/src/config/ranks') as typeof import('../niveau/src/config/ranks');
+const rankRoles = require('../niveau/src/services/roles') as typeof import('../niveau/src/services/roles');
+const settings = require('../niveau/src/services/settings') as typeof import('../niveau/src/services/settings');
 const prog = require('../niveau/src/services/progression') as typeof import('../niveau/src/services/progression');
 const users = require('../niveau/src/services/users') as typeof import('../niveau/src/services/users');
 const groups = require('../niveau/src/services/groups') as typeof import('../niveau/src/services/groups');
@@ -155,6 +157,71 @@ test('rôles de rang : les IDs configurés restent exclusifs, sans créer de rô
         }
     }
     assert.deepEqual([...memberRoles.keys()], [ranks.RANKS[legendary].roleId], 'au démarrage, seul le rôle du rang enregistré reste attribué');
+});
+
+test('paramètres : le rôle de rang est affiché par défaut, caché et resynchronisé', async () => {
+    const userId = 'rank-role-preference';
+    users.getUser(userId, userId);
+    assert.equal(settings.getSetting(userId, 'show_rank_role'), true);
+
+    const { Collection } = require('discord.js') as typeof import('discord.js');
+    const guildRoles = new Collection<string, { id: string; name: string }>();
+    for (const rank of ranks.RANKS) {
+        if (rank.roleId) guildRoles.set(rank.roleId, { id: rank.roleId, name: rank.name });
+    }
+    const memberRoles = new Collection<string, { id: string; name: string }>();
+    const bronze = ranks.RANKS.find((rank) => rank.key === 'bronze')!;
+    const platinum = ranks.RANKS.findIndex((rank) => rank.key === 'platine');
+    users.setColumns(userId, { rank_index: platinum });
+    memberRoles.set(bronze.roleId!, guildRoles.get(bronze.roleId!)!);
+    let member: { id: string; guild: unknown; roles: unknown };
+    const guild = {
+        id: 'rank-role-preference-guild',
+        name: 'Test',
+        roles: { cache: guildRoles, fetch: async (id: string) => guildRoles.get(id) },
+        members: { fetch: async () => member },
+    };
+    member = {
+        id: userId,
+        guild,
+        roles: {
+            cache: memberRoles,
+            add: async (role: { id: string; name: string }) => { memberRoles.set(role.id, role); },
+            remove: async (removed: typeof memberRoles) => { for (const role of removed.values()) memberRoles.delete(role.id); },
+        },
+    };
+    const rankIds = new Set(ranks.RANKS.flatMap((rank) => rank.roleId ? [rank.roleId] : []));
+
+    await rankRoles.syncRankRole(member as never, platinum);
+    assert.equal(memberRoles.has(ranks.RANKS[platinum].roleId!), true);
+    assert.equal(memberRoles.has(bronze.roleId!), false);
+
+    settings.toggleSetting(userId, 'show_rank_role');
+    await rankRoles.syncRankRole(member as never, platinum);
+    assert.equal([...memberRoles.keys()].some((id) => rankIds.has(id)), false);
+
+    settings.toggleSetting(userId, 'show_rank_role');
+    memberRoles.set(bronze.roleId!, guildRoles.get(bronze.roleId!)!);
+    const guilds = new Collection<string, typeof guild>();
+    guilds.set(guild.id, guild);
+    const previousGuildIds = { GUILD_ID: process.env.GUILD_ID, BLZ_MAIN_GUILD_ID: process.env.BLZ_MAIN_GUILD_ID };
+    process.env.GUILD_ID = '';
+    process.env.BLZ_MAIN_GUILD_ID = '';
+    try {
+        await rankRoles.syncUserRankRoles({ guilds: { cache: guilds } } as never, userId);
+    } finally {
+        for (const [key, value] of Object.entries(previousGuildIds)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    }
+    assert.equal(memberRoles.has(ranks.RANKS[platinum].roleId!), true);
+    assert.equal(memberRoles.has(bronze.roleId!), false);
+
+    memberRoles.set(bronze.roleId!, guildRoles.get(bronze.roleId!)!);
+    guildRoles.delete(ranks.RANKS[platinum].roleId!);
+    await rankRoles.syncRankRole(member as never, platinum);
+    assert.equal(memberRoles.has(bronze.roleId!), false);
 });
 
 test('groupes : niveaux de TP, bonus, taille max', () => {

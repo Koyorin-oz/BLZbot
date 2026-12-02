@@ -1,12 +1,11 @@
 /**
- * Préférences de notifications des joueurs (/parametres) — même logique que l'ancien système :
- *  - 1 = ACTIVÉ (par défaut), 0 = DÉSACTIVÉ ;
- *  - désactivé = le bot ne MENTIONNE (ping) plus le joueur pour cet événement.
- * Pas de ligne en base = activé (défaut historique), donc aucune migration n'est nécessaire.
+ * Préférences des joueurs (/parametres).
+ * Pas de ligne en base = activé, pour préserver les comportements par défaut sans migration.
  */
 import db from '../database/database';
 
 export type SettingKey =
+    | 'show_rank_role'
     | 'notify_rank_up'
     | 'notify_level_up'
     | 'notify_streak'
@@ -18,6 +17,7 @@ export interface SettingDef { id: SettingKey; label: string; description: string
 
 /** Même ordre / mêmes textes qu'avant ; « Guilde » devient « Groupe ». Échanges et dettes n'existent plus. */
 export const SETTINGS: SettingDef[] = [
+    { id: 'show_rank_role', label: 'Rôle de rang', description: 'Afficher automatiquement le rôle correspondant à votre rang.' },
     { id: 'notify_rank_up', label: 'Notifications de Rang', description: 'Me mentionner lorsque je monte d\'un rang' },
     { id: 'notify_level_up', label: 'Notifications de Niveau', description: 'Me mentionner lorsque je monte d\'un level' },
     { id: 'notify_streak', label: 'Notifications de Streak', description: 'Me mentionner lorsque je prends une streak / streak perdue' },

@@ -4,31 +4,34 @@ import {
 } from 'discord.js';
 import { SETTINGS, getSettings, toggleSetting } from '../../services/settings';
 import { getUser } from '../../services/users';
+import { syncUserRankRoles } from '../../services/roles';
 import { fail } from '../../ui/containers';
 
 const PREFIX = 'set:';
 
 export const data = new SlashCommandBuilder()
     .setName('parametres')
-    .setDescription('Configurez vos préférences de notifications.');
+    .setDescription('Configurez vos préférences.');
 
 /** Message complet : titre + une section « texte + bouton » par paramètre (ACTIVÉ / DÉSACTIVÉ). */
 function view(userId: string) {
     const state = getSettings(userId);
     const container = new ContainerBuilder().addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-            '# ⚙️ Paramètres\nConfigurez ici vos préférences de notifications. Si vous désactivez une option, le bot ne vous mentionnera plus pour cet événement (ou n\'enverra plus de DM le cas échéant).',
+            '# ⚙️ Paramètres\nConfigurez vos préférences de notifications et l’affichage de votre rôle de rang.',
         ),
     );
     for (const setting of SETTINGS) {
         const enabled = state[setting.id];
+        const status = setting.id === 'show_rank_role' ? (enabled ? 'AFFICHÉ' : 'CACHÉ') : (enabled ? '✅ ACTIVÉ' : '❌ DÉSACTIVÉ');
+        const action = setting.id === 'show_rank_role' ? (enabled ? 'Cacher' : 'Afficher') : (enabled ? 'Désactiver' : 'Activer');
         container.addSectionComponents(
             new SectionBuilder()
-                .addTextDisplayComponents(new TextDisplayBuilder().setContent(`### ${setting.label} - ${enabled ? '✅ ACTIVÉ' : '❌ DÉSACTIVÉ'}\n${setting.description}`))
+                .addTextDisplayComponents(new TextDisplayBuilder().setContent(`### ${setting.label} - ${status}\n${setting.description}`))
                 .setButtonAccessory(
                     new ButtonBuilder()
                         .setCustomId(`${PREFIX}${setting.id}:${userId}`)
-                        .setLabel(enabled ? 'Désactiver' : 'Activer')
+                        .setLabel(action)
                         .setStyle(enabled ? ButtonStyle.Success : ButtonStyle.Danger),
                 ),
         );
@@ -50,5 +53,11 @@ export async function handleComponent(interaction: ButtonInteraction): Promise<v
         return;
     }
     toggleSetting(ownerId, key);
+    if (key === 'show_rank_role') {
+        await interaction.deferUpdate();
+        await syncUserRankRoles(interaction.client, ownerId);
+        await interaction.editReply(view(ownerId) as never);
+        return;
+    }
     await interaction.update(view(ownerId) as never);
 }
