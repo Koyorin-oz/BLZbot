@@ -371,6 +371,16 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
     users.setColumns('v1', { rank_index: 3, level: 30, xp: 250 });
     const q = await prof.questsView('v1', 'Test', true);
     assertV2(ui.v2(q.container, { files: q.files }), 'quêtes');
+    assert.ok(JSON.stringify(q.container.toJSON()).includes('Rafraîchir'), 'bouton de rafraîchissement des quêtes');
+    const profile = await prof.profileView({
+        users: { fetch: async () => ({ globalName: 'Test', username: 'Test', displayAvatarURL: () => '' }) },
+    } as never, null, 'v1', 'v1');
+    assertV2(ui.v2(profile.container, { files: profile.files }), 'profil');
+    assert.ok(JSON.stringify(profile.container.toJSON()).includes('Rafraîchir'), 'bouton de rafraîchissement du profil');
+    const noelCommand = require('../niveau/src/commands/noel/noel') as typeof import('../niveau/src/commands/noel/noel');
+    const noelView = await noelCommand.noelQuestsView('n1');
+    assertV2(ui.v2(noelView.container, { files: noelView.files }), 'quêtes de Noël');
+    assert.ok(JSON.stringify(noelView.container.toJSON()).includes('Rafraîchir'), 'bouton de rafraîchissement des quêtes de Noël');
     assertV2(ui.v2(prof.achievementsView('v1', 'Test', true)), 'succès');
     assertV2(ui.v2(prof.rankView('v1')), 'rang');
     assertV2(ui.ok('ok'), 'ok');

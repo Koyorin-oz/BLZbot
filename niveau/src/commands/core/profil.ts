@@ -1,7 +1,7 @@
 // DESTINATION: niveau/src/commands/core/profil.ts
 import {
     ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChatInputCommandInteraction,
-    SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuInteraction,
+    Client, Guild, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuInteraction,
 } from 'discord.js';
 import { RANKS, isLastRank, rankMaxLevel } from '../../config/ranks';
 import { getGroupInfo, getGroupOfUser } from '../../services/groups';
@@ -34,6 +34,7 @@ function profileButtons(targetId: string, viewerId: string, user: ReturnType<typ
             new ButtonBuilder().setCustomId(`${PREFIX}ach:${targetId}`).setLabel('Succès').setEmoji('🏅').setStyle(ButtonStyle.Primary),
             new ButtonBuilder().setCustomId(`${PREFIX}group:${targetId}`).setLabel('Groupe').setEmoji('👥').setStyle(ButtonStyle.Primary),
             new ButtonBuilder().setCustomId(`${PREFIX}map:${targetId}`).setLabel('Carte des rangs').setEmoji('🗺️').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId(`${PREFIX}refresh:${targetId}`).setLabel('Rafraîchir').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
         ),
     ];
     if (targetId === viewerId && user.rank_index > 0 && !isLastRank(user.rank_index)) {
@@ -48,24 +49,30 @@ function profileButtons(targetId: string, viewerId: string, user: ReturnType<typ
     return rows;
 }
 
+export async function profileView(client: Client, guild: Guild | null, targetId: string, viewerId: string) {
+    const target = await client.users.fetch(targetId).catch(() => null);
+    const member = guild?.members.cache.get(targetId);
+    const name = member?.displayName ?? target?.globalName ?? target?.username ?? getUser(targetId).username;
+    const user = getUser(targetId, name);
+    const g = getGroupOfUser(targetId);
+    let shown: string[] = [];
+    try { shown = JSON.parse(user.shown_achievements) as string[]; } catch { /* valeur invalide */ }
+    const png = await renderProfile({
+        user, displayName: name, avatarUrl: target?.displayAvatarURL({ extension: 'png', size: 256 }) ?? '',
+        group: g ? getGroupInfo(g.id) ?? null : null, achievements: shown.slice(0, 3),
+    });
+    return {
+        container: card({ image: 'profil.png', color: hexToInt(RANKS[user.rank_index].color), rows: profileButtons(targetId, viewerId, user) }),
+        files: [new AttachmentBuilder(png, { name: 'profil.png' })],
+    };
+}
+
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
     await interaction.deferReply();
     const target = interaction.options.getUser('membre') ?? interaction.user;
     if (target.bot) { await interaction.editReply(fail('Les bots n’ont pas de profil.', { ephemeral: false }) as never); return; }
-    const member = interaction.guild?.members.cache.get(target.id);
-    const name = member?.displayName ?? target.globalName ?? target.username;
-    const user = getUser(target.id, name);
-    const g = getGroupOfUser(target.id);
-    let shown: string[] = [];
-    try { shown = JSON.parse(user.shown_achievements) as string[]; } catch { /* valeur invalide */ }
-    const png = await renderProfile({
-        user, displayName: name, avatarUrl: target.displayAvatarURL({ extension: 'png', size: 256 }),
-        group: g ? getGroupInfo(g.id) ?? null : null, achievements: shown.slice(0, 3),
-    });
-    await interaction.editReply(v2(
-        card({ image: 'profil.png', color: hexToInt(RANKS[user.rank_index].color), rows: profileButtons(target.id, interaction.user.id, user) }),
-        { files: [new AttachmentBuilder(png, { name: 'profil.png' })] },
-    ) as never);
+    const { container, files } = await profileView(interaction.client, interaction.guild, target.id, interaction.user.id);
+    await interaction.editReply(v2(container, { files }) as never);
 }
 
 // ───────────── Vues (boutons) ─────────────
@@ -89,6 +96,11 @@ export async function questsView(targetId: string, name: string, canReroll: bool
                 .setStyle(ButtonStyle.Secondary))));
         }
     }
+    rows.push(row(new ButtonBuilder()
+        .setCustomId(`${PREFIX}refresh-quests:${targetId}`)
+        .setLabel('Rafraîchir')
+        .setEmoji('🔄')
+        .setStyle(ButtonStyle.Secondary)));
     const png = await renderQuests({
         name,
         totalPct: stats.totalPct,
@@ -226,10 +238,22 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
     if (!interaction.isButton()) return;
 
     switch (action) {
+        case 'refresh': {
+            await interaction.deferUpdate();
+            const { container, files } = await profileView(interaction.client, interaction.guild, targetId, interaction.user.id);
+            await interaction.editReply(v2Edit(container, { files }) as never);
+            return;
+        }
         case 'quests': {
             await interaction.deferReply({ flags: 64 });
             const { container, files } = await questsView(targetId, name, self);
             await interaction.editReply(v2(container, { files }) as never);
+            return;
+        }
+        case 'refresh-quests': {
+            await interaction.deferUpdate();
+            const { container, files } = await questsView(targetId, name, self);
+            await interaction.editReply(v2Edit(container, { files }) as never);
             return;
         }
         case 'ach': await interaction.reply(v2(achievementsView(targetId, name, self), eph) as never); return;
