@@ -181,6 +181,30 @@ test('quêtes : 44 quêtes, 1 par rareté, relance payante', () => {
     assert.equal(users.getUser('q1').starss, 50_000);
 });
 
+test('quêtes : une quête de niveau déjà atteint n’est pas attribuée ni relancée', () => {
+    const userId = 'q-level';
+    users.getUser(userId, userId);
+    users.setColumns(userId, { level: 4 });
+    noQuestRewards(userId);
+    for (const def of qdefs.QUESTS.filter((q) => q.rarity === 'commune' && q.key !== 'c_lvl5')) {
+        db.prepare('INSERT INTO quest_done (user_id, quest_key, rarity, done_at) VALUES (?, ?, ?, ?)').run(userId, def.key, def.rarity, Date.now());
+    }
+
+    assert.equal(quests.getActiveQuests(userId).commune?.def.key, 'c_lvl5');
+    users.setColumns(userId, { level: 5 });
+    assert.equal(quests.getActiveQuests(userId).commune, undefined);
+    assert.equal(quests.rerollQuest(userId, 'commune').ok, false);
+
+    const newUserId = 'q-level-new';
+    users.getUser(newUserId, newUserId);
+    users.setColumns(newUserId, { level: 5, starss: 100_000 });
+    noQuestRewards(newUserId);
+    assert.notEqual(quests.getActiveQuests(newUserId).commune?.def.key, 'c_lvl5');
+    const rerolled = quests.rerollQuest(newUserId, 'commune');
+    assert.ok(rerolled.ok);
+    assert.notEqual(rerolled.def.key, 'c_lvl5');
+});
+
 test('streak : 10 messages pour valider, paliers de récompense', () => {
     assert.equal(streak.recordStreakActivity('s1', { messages: 9 }).validated, false);
     const v = streak.recordStreakActivity('s1', { messages: 1 });

@@ -17,14 +17,22 @@ function doneKeys(userId: string): Set<string> {
     return new Set(rows.map((r) => r.quest_key));
 }
 
+function isEligible(def: QuestDef, level: number): boolean {
+    return def.kind !== 'reach_level' || level < def.goal;
+}
+
 /** Garantit qu'une quête (non terminée) est assignée pour chaque rareté. */
 export function ensureQuests(userId: string): void {
-    getUser(userId);
+    const level = getUser(userId).level;
     const done = doneKeys(userId);
     for (const rarity of RARITIES) {
-        const has = db.prepare('SELECT 1 FROM quest_state WHERE user_id = ? AND rarity = ?').get(userId, rarity);
-        if (has) continue;
-        const pool = QUESTS_BY_RARITY(rarity).filter((d) => !done.has(d.key));
+        const existing = db.prepare('SELECT quest_key FROM quest_state WHERE user_id = ? AND rarity = ?').get(userId, rarity) as { quest_key: string } | undefined;
+        if (existing) {
+            const def = QUEST_BY_KEY.get(existing.quest_key);
+            if (!def || isEligible(def, level)) continue;
+            db.prepare('DELETE FROM quest_state WHERE user_id = ? AND rarity = ?').run(userId, rarity);
+        }
+        const pool = QUESTS_BY_RARITY(rarity).filter((d) => !done.has(d.key) && isEligible(d, level));
         if (!pool.length) continue;
         assign(userId, pickRandom(pool));
     }
@@ -173,7 +181,8 @@ export function rerollQuest(userId: string, rarity: Rarity): RerollResult {
     const active = getActiveQuests(userId)[rarity];
     if (!active) return { ok: false, reason: 'noquest' };
     const done = doneKeys(userId);
-    const pool = QUESTS_BY_RARITY(rarity).filter((d) => !done.has(d.key) && d.key !== active.def.key);
+    const level = getUser(userId).level;
+    const pool = QUESTS_BY_RARITY(rarity).filter((d) => !done.has(d.key) && d.key !== active.def.key && isEligible(d, level));
     if (!pool.length) return { ok: false, reason: 'none' };
     if (!spendStarss(userId, REROLL_PRICE)) return { ok: false, reason: 'funds' };
     const def = pickRandom(pool);
