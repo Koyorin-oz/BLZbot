@@ -243,6 +243,7 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
     switch (action) {
         case 'refresh': {
             await interaction.deferUpdate();
+            if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.') as never); return; }
             const { container, files } = await profileView(interaction.client, interaction.guild, targetId, interaction.user.id);
             await interaction.editReply(v2Edit(container, { files }) as never);
             return;
