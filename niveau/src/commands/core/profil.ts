@@ -231,7 +231,7 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
     const eph = { ephemeral: true } as const;
 
     if (interaction.isStringSelectMenu() && action === 'pick') {
-        if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.') as never); return; }
+        if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.', eph) as never); return; }
         const owned = new Set(ownedAchievements(targetId).map((a) => a.key));
         const picked = interaction.values.filter((v) => owned.has(v)).slice(0, 3);
         setColumns(targetId, { shown_achievements: JSON.stringify(picked) });
@@ -242,8 +242,8 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
 
     switch (action) {
         case 'refresh': {
+            if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.', eph) as never); return; }
             await interaction.deferUpdate();
-            if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.') as never); return; }
             const { container, files } = await profileView(interaction.client, interaction.guild, targetId, interaction.user.id);
             await interaction.editReply(v2Edit(container, { files }) as never);
             return;
