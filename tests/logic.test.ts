@@ -699,6 +699,13 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
         editReply: async () => undefined,
     } as never);
     assert.deepEqual(cards.getCardCollection('cards-minimal').selected, ['messages:100'], 'le bouton de sélection ajoute bien la carte au profil');
+    const profileWithSelectedCard = await prof.profileView({
+        users: {
+            cache: new Map(),
+            fetch: async () => ({ globalName: 'Test', username: 'Test', displayAvatarURL: () => '' }),
+        },
+    } as never, null, 'cards-minimal', 'cards-minimal');
+    assertV2(ui.v2(profileWithSelectedCard.container, { files: profileWithSelectedCard.files }), 'profil avec aperçu de carte');
     const insufficientRankView = prof.rankView('v1');
     assertV2(ui.v2(insufficientRankView), 'rang');
     const money = (require('../niveau/src/commands/_shared') as typeof import('../niveau/src/commands/_shared')).money;

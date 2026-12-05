@@ -3,12 +3,14 @@ import { createCanvas } from 'canvas';
 import { RANKS, xpCostOfLevel } from '../config/ranks';
 import type { GroupInfo } from '../services/groups';
 import type { CardRarity } from '../services/cards/catalog';
+import type { OwnedCard } from '../services/cards/service';
 import { effectiveStreak } from '../services/streak';
 import { isBlocked } from '../services/progression';
 import type { UserRow } from '../services/users';
 import { fmt } from '../utils/time';
 import { FONT, drawRankEmblem, ensureFonts, fitText, roundRect, wrapLines } from './common';
 import { drawBackground, drawIcon, fetchAvatar } from './theme';
+import { drawCardPreview } from './cards';
 
 const W = 1000, H = 560;
 
@@ -17,7 +19,7 @@ export interface ProfileInput {
     displayName: string;
     avatarUrl: string;
     group: GroupInfo | null;
-    cards: Array<{ title: string; rarity: CardRarity; icon: string }>;
+    cards: OwnedCard[];
 }
 
 export async function renderProfile(p: ProfileInput): Promise<Buffer> {
@@ -134,7 +136,7 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
     for (let i = 0; i < 3; i++) {
         const x = 422 + i * 176, y = boxY + 58, w = 164, h = 112;
         const selected = p.cards[i];
-        const color = selected ? rarityColors[selected.rarity] : '#ffffff22';
+        const color = selected ? rarityColors[selected.definition.rarity] : '#ffffff22';
         const tile = ctx.createLinearGradient(x, y, x + w, y + h);
         tile.addColorStop(0, selected ? `${color}36` : '#ffffff0d');
         tile.addColorStop(1, '#080b14');
@@ -151,18 +153,15 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
             ctx.fillText('+', x + w / 2, y + 68);
             continue;
         }
-        const isAsset = selected.icon.startsWith('rank-') || selected.icon.startsWith('rarity-') || selected.icon.startsWith('icon-');
-        const drawn = isAsset ? await drawIcon(ctx, selected.icon, x + w / 2, y + 32, 38) : false;
-        if (!drawn) {
-            ctx.fillStyle = color;
-            ctx.font = FONT(30, true);
-            ctx.fillText(isAsset ? '✦' : selected.icon.slice(0, 1).toUpperCase(), x + w / 2, y + 42);
-        }
         ctx.fillStyle = '#ffffff';
-        ctx.font = FONT(12, true);
-        wrapLines(ctx, selected.title, w - 12).slice(0, 3).forEach((line, row) => {
-            ctx.fillText(line, x + w / 2, y + 65 + row * 14);
+        ctx.font = FONT(11, true);
+        const titleLines = wrapLines(ctx, selected.definition.title, w - 12);
+        if (titleLines.length > 2) titleLines[1] = fitText(ctx, `${titleLines[1]}…`, w - 12);
+        const titleY = y + (titleLines.length === 1 ? 18 : 12);
+        titleLines.slice(0, 2).forEach((line, row) => {
+            ctx.fillText(line, x + w / 2, titleY + row * 12);
         });
+        drawCardPreview(ctx, selected, x + 15, y + 30, w - 30, h - 34);
     }
     return canvas.toBuffer('image/png');
 }

@@ -16,7 +16,7 @@ import { renderProfile } from '../../render/profile';
 import { renderRankMap } from '../../render/rankmap';
 import { renderQuests } from '../../render/quests';
 import { renderGroup } from '../../render/group';
-import { CARD_COLLECTION_PAGE_SIZE, renderCardCollection } from '../../render/cards';
+import { CARD_COLLECTION_PAGE_SIZE, drawCardPreview, renderCardCollection } from '../../render/cards';
 import { COLORS, card, fail, row, v2, v2Edit } from '../../ui/containers';
 import { userAvatars } from '../../utils/discord';
 import { fmt } from '../../utils/time';
@@ -83,7 +83,7 @@ export async function profileView(client: Client, guild: Guild | null, targetId:
     const user = getUser(targetId, name);
     const g = getGroupOfUser(targetId);
     const collection = getCardCollection(targetId, new Set(member?.roles.cache.keys()), viewerId === targetId);
-    const cardByKey = new Map(collection.cards.map((entry) => [entry.definition.key, entry.definition]));
+    const cardByKey = new Map(collection.cards.map((entry) => [entry.definition.key, entry]));
     const png = await renderProfile({
         user, displayName: name, avatarUrl: target?.displayAvatarURL({ extension: 'png', size: 256 }) ?? '',
         group: g ? getGroupInfo(g.id) ?? null : null,

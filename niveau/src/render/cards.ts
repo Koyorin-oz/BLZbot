@@ -954,6 +954,29 @@ function drawCard(ctx: CanvasRenderingContext2D, item: OwnedCard, x: number, y: 
     ctx.restore();
 }
 
+export function drawCardPreview(ctx: CanvasRenderingContext2D, item: OwnedCard, x: number, y: number, w: number, h: number): void {
+    const style = RARITY_STYLE[item.definition.rarity];
+    ctx.save();
+    ctx.shadowColor = '#080b1450';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2;
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.fillStyle = metalGradient(ctx, x, y, w, h, style.frame);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    const inset = 3;
+    const artX = x + inset, artY = y + inset, artW = w - inset * 2, artH = h - inset * 2;
+    drawScene(ctx, item, artX, artY, artW, artH, style);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = style.accent;
+    roundRect(ctx, artX, artY, artW, artH, 6);
+    ctx.stroke();
+    ctx.restore();
+}
+
 export async function renderCardCollection(cards: OwnedCard[], catalogue: OwnedCard[] = cards): Promise<Buffer> {
     ensureFonts();
     const christmasTree = await loadImage(assetPath('images', 'emoji', '1f384.svg'));
