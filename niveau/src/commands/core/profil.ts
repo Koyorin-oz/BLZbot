@@ -281,7 +281,7 @@ export async function cardCollectionView(
             .setStyle(ButtonStyle.Secondary),
     ));
 
-    let description = filter === 'owned' ? 'Cartes récupérées' : 'Toutes les cartes du catalogue';
+    let description = editable ? (filter === 'owned' ? 'Toutes tes cartes récupérées' : 'Toutes tes cartes du catalogue') : (filter === 'owned' ? `Toutes les cartes récupérées de ${name}` : `Toutes les cartes du catalogue de ${name}`);
     if (editable && remainingSlots === 0) description += '\n\nTes 3 emplacements sont utilisés sur d’autres pages. Retire-en une pour en choisir une ici.';
 
     const png = await renderCardCollection(pageCards, allCards);
