@@ -39,9 +39,14 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
 
 export function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
     if (ctx.measureText(text).width <= maxWidth) return text;
-    let t = text;
-    while (t.length > 1 && ctx.measureText(`${t}…`).width > maxWidth) t = t.slice(0, -1);
-    return `${t}…`;
+    let low = 0;
+    let high = text.length;
+    while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxWidth) low = mid;
+        else high = mid - 1;
+    }
+    return `${text.slice(0, low)}…`;
 }
 
 export function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {

@@ -15,12 +15,22 @@ dotenv.config({
 });
 applyTestGuildOverride();
 
+function reportProcessError(error: unknown, source: string): void {
+    try {
+        const logger = require('../utils/logger') as { report(error: unknown, context: { source: string }): { id: string } };
+        logger.report(error, { source });
+    } catch (reportError) {
+        console.error(`[niveau] Impossible d’enregistrer ${source}:`, reportError);
+        console.error(`[niveau] ${source}:`, error);
+    }
+}
+
 // Gardes anti-crash : on log sans tuer le process.
 process.on('unhandledRejection', (reason) => {
     const text = String((reason as Error)?.stack || (reason as Error)?.message || reason || '');
     if (process.env.BLZ_COMPACT_LOG === '1' && /SQLITE_CONSTRAINT|UNIQUE constraint failed/i.test(text)) return;
-    console.error('[niveau] unhandledRejection:', text);
+    reportProcessError(reason, 'unhandledRejection');
 });
 process.on('uncaughtException', (err) => {
-    console.error('[niveau] uncaughtException:', err?.stack || err?.message || err);
+    reportProcessError(err, 'uncaughtException');
 });

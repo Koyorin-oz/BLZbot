@@ -24,7 +24,11 @@ const streak = require('../niveau/src/services/streak') as typeof import('../niv
 const eco = require('../niveau/src/services/economy') as typeof import('../niveau/src/services/economy');
 const noelCfg = require('../niveau/src/services/noel/config') as typeof import('../niveau/src/services/noel/config');
 const noel = require('../niveau/src/services/noel/service') as typeof import('../niveau/src/services/noel/service');
+const cardCatalog = require('../niveau/src/services/cards/catalog') as typeof import('../niveau/src/services/cards/catalog');
+const cards = require('../niveau/src/services/cards/service') as typeof import('../niveau/src/services/cards/service');
+const activity = require('../niveau/src/services/activity') as typeof import('../niveau/src/services/activity');
 const mini = require('../niveau/src/services/minigames') as typeof import('../niveau/src/services/minigames');
+const errorReports = require('../niveau/src/services/error-reports') as typeof import('../niveau/src/services/error-reports');
 const db = require('../niveau/src/database/database') as import('better-sqlite3').Database;
 
 const noQuestRewards = (id: string) => db.prepare('DELETE FROM quest_state WHERE user_id = ?').run(id);
@@ -328,6 +332,187 @@ test('Noël : calendrier (1 ouverture / jour) et quête individuelle', () => {
     assert.ok(noel.getAchievements('n1').includes('msg50'));
 });
 
+test('Cartes : progression, rôles dynamiques, réponses staff et succès Noël', () => {
+    const userId = 'cards-test';
+    users.getUser(userId, userId);
+    users.setColumns(userId, { messages: 100, rank_index: 1, level: 5, starss: 10_000 });
+    cards.trackCardMedia(userId, 10, 1);
+    for (let i = 0; i < 60; i++) cards.trackEligibleVoiceMinute(userId);
+
+    for (const quest of qdefs.QUESTS_BY_RARITY('commune')) {
+        db.prepare('INSERT OR IGNORE INTO quest_done (user_id, quest_key, rarity, done_at) VALUES (?, ?, ?, ?)').run(userId, quest.key, quest.rarity, Date.now());
+    }
+    db.prepare('INSERT OR IGNORE INTO noel_achievements (user_id, quest_key, at) VALUES (?, ?, ?)').run(userId, 'msg50', Date.now());
+
+    const boosterRoleId = '1170361439345704962';
+    const developerRoleId = '1335390733003259964';
+    const blzRoleId = '1433460236470980608';
+    const koyoRoleId = '1433460248789778524';
+    const blzUserId = '845654783264030721';
+    const koyoUserId = '1278372257483456603';
+    let collection = cards.getCardCollection(userId, new Set([boosterRoleId, blzRoleId, koyoRoleId]));
+    const owned = new Set(collection.cards.filter((entry) => entry.owned).map((entry) => entry.definition.key));
+    for (const key of ['messages:100', 'voiceMinutes:60', 'images:10', 'gifs:1', 'starss:10000', 'rank:bronze', 'quest:commune', 'role:booster', 'noel:msg50']) {
+        assert.ok(owned.has(key), `la carte ${key} doit être débloquée`);
+    }
+    assert.ok(!owned.has('reply:developpeur'));
+    assert.ok(!owned.has('role:blzstarss'));
+    assert.ok(!owned.has('role:koyorin'));
+
+    cards.recordStaffReply(userId, 'developer-user', new Set([developerRoleId]));
+    collection = cards.getCardCollection(userId, new Set([boosterRoleId]));
+    assert.ok(collection.cards.find((entry) => entry.definition.key === 'reply:developpeur')?.owned);
+
+    cards.recordStaffReply(userId, blzUserId, new Set());
+    collection = cards.getCardCollection(userId, new Set([blzRoleId, koyoRoleId]));
+    assert.ok(!collection.cards.find((entry) => entry.definition.key === 'role:blzstarss')?.owned);
+    assert.ok(collection.cards.find((entry) => entry.definition.key === 'reply-user:blzstarss')?.owned);
+    assert.ok(!collection.cards.find((entry) => entry.definition.key === 'role:koyorin')?.owned);
+
+    cards.recordStaffReply(userId, koyoUserId, new Set());
+    collection = cards.getCardCollection(userId);
+    assert.ok(!collection.cards.find((entry) => entry.definition.key === 'role:koyorin')?.owned);
+    assert.ok(collection.cards.find((entry) => entry.definition.key === 'reply-user:koyorin')?.owned);
+
+    const blzAccountCards = cards.getCardCollection(blzUserId).cards;
+    assert.ok(blzAccountCards.find((entry) => entry.definition.key === 'role:blzstarss')?.owned);
+    assert.ok(!blzAccountCards.find((entry) => entry.definition.key === 'role:koyorin')?.owned);
+    const koyoAccountCards = cards.getCardCollection(koyoUserId).cards;
+    assert.ok(koyoAccountCards.find((entry) => entry.definition.key === 'role:koyorin')?.owned);
+    assert.ok(!koyoAccountCards.find((entry) => entry.definition.key === 'role:blzstarss')?.owned);
+
+    users.setColumns(userId, {
+        starss: 9_999,
+        shown_achievements: JSON.stringify(['role:booster', 'messages:100', 'starss:10000']),
+    });
+    collection = cards.getCardCollection(userId);
+    assert.ok(!collection.cards.find((entry) => entry.definition.key === 'role:booster')?.owned);
+    assert.ok(!collection.cards.find((entry) => entry.definition.key === 'starss:10000')?.owned);
+    assert.deepEqual(collection.selected, ['messages:100']);
+    assert.ok(owned.has('quest-task:c_salut'));
+    assert.equal(cardCatalog.CARD_CATALOG.length, 120);
+    assert.equal(new Set(cardCatalog.CARD_CATALOG.map((entry) => entry.key)).size, 120);
+});
+
+test('Cartes : images et GIF détectés sur les pièces jointes, liens directs et aperçus', () => {
+    const message = {
+        content: 'https://unknown.example/animation.gif',
+        attachments: {
+            values: () => [
+                { contentType: 'image/png', name: 'image.png', url: 'https://cdn.example/image.png' },
+                { contentType: 'image/gif', name: 'reaction.gif', url: 'https://cdn.example/reaction.gif' },
+            ],
+        },
+        embeds: [
+            { data: { type: 'gifv' }, url: 'https://tenor.com/view/reaction', video: { url: 'https://cdn.example/preview.mp4' }, image: null, thumbnail: null },
+            { data: { type: 'rich' }, url: 'https://example.com/image.jpg', video: null, image: { url: 'https://cdn.example/image.jpg' }, thumbnail: null },
+        ],
+    } as never;
+    assert.deepEqual(activity.countCardMedia(message), { images: 2, gifs: 3 });
+});
+
+test('Interactions : une indisponibilité HTTP 5xx est rapportée sans nouvelle requête de réponse', async () => {
+    const registry = require('../niveau/src/loader/registry') as typeof import('../niveau/src/loader/registry');
+    const interactions = require('../niveau/src/events/interactionCreate') as typeof import('../niveau/src/events/interactionCreate');
+    const componentId = 'test-outage:button';
+    const outage = Object.assign(new Error('Service Unavailable'), { name: 'HTTPError', status: 503 });
+    const handler = async (): Promise<void> => { throw outage; };
+    const entry = { prefix: 'test-outage:', handler: handler as never };
+    let replyCount = 0;
+    registry.componentHandlers.push(entry);
+    try {
+        await interactions.execute({
+            isAutocomplete: () => false,
+            isChatInputCommand: () => false,
+            isMessageComponent: () => true,
+            isModalSubmit: () => false,
+            isRepliable: () => true,
+            customId: componentId,
+            user: { id: 'outage-user', username: 'test' },
+            channel: null,
+            channelId: null,
+            guild: null,
+            guildId: null,
+            replied: false,
+            deferred: false,
+            reply: async () => { replyCount++; },
+            followUp: async () => { replyCount++; },
+        } as never);
+    } finally {
+        registry.componentHandlers.splice(registry.componentHandlers.indexOf(entry), 1);
+    }
+
+    assert.equal(replyCount, 0);
+    const report = errorReports.listErrorReports(100, 0).reports
+        .find((item) => item.user_id === 'outage-user' && item.command_name === `Composant ${componentId}`);
+    assert.equal(report?.message, 'Service Unavailable');
+});
+
+test('Profil : réessaie une fois l’acquittement après un HTTP 503', async () => {
+    const prof = require('../niveau/src/commands/core/profil') as typeof import('../niveau/src/commands/core/profil');
+    let attempts = 0;
+    const response = await prof.retryDiscordAcknowledgement(async () => {
+        attempts++;
+        if (attempts === 1) throw Object.assign(new Error('Service Unavailable'), { name: 'HTTPError', status: 503 });
+        return 'acknowledged';
+    });
+    assert.equal(response, 'acknowledged');
+    assert.equal(attempts, 2);
+
+    attempts = 0;
+    await assert.rejects(() => prof.retryDiscordAcknowledgement(async () => {
+        attempts++;
+        throw Object.assign(new Error('Service Unavailable'), { name: 'HTTPError', status: 503 });
+    }));
+    assert.equal(attempts, 2, 'une indisponibilité persistante ne déclenche pas de boucle de réessai');
+});
+
+test('Erreurs : rapports persistants, identifiants courts et pagination complète', () => {
+    const stack = `Error: panne de test\n    at run (C:\\BLZ\\niveau\\src\\test.ts:12:3)\n${Array.from({ length: 100 }, (_, index) => `    at frame${index} (C:\\BLZ\\niveau\\src\\frame${index}.ts:20:4)`).join('\n')}`;
+    const error = new Error('panne de test');
+    error.stack = stack;
+    const report = errorReports.recordErrorReport(error, {
+        userId: '12345678901234567',
+        username: 'testeur',
+        guildId: '76543210987654321',
+        guildName: 'Serveur de test',
+        channelId: '11111111111111111',
+        channelName: 'journal',
+        commandName: '/test',
+        source: 'interaction',
+    });
+    assert.match(report.id, /^err-[a-z0-9]+$/);
+    assert.equal(errorReports.getErrorReport(report.id)?.stack, stack);
+    assert.equal(errorReports.getErrorReport(report.id.slice(4))?.user_id, '12345678901234567');
+
+    const errorViews = require('../niveau/src/commands/admin/error') as typeof import('../niveau/src/commands/admin/error');
+    const list = JSON.stringify(errorViews.errorListContainer('admin', 0).toJSON());
+    assert.ok(list.includes(report.id));
+    assert.ok(list.includes('@testeur'));
+
+    const detail = errorViews.errorDetailContainer(report, 'admin', 0, 0).toJSON();
+    const detailJson = JSON.stringify(detail);
+    assert.ok(detailJson.includes('Niveau: ERROR'));
+    assert.ok(detailJson.includes('Salon: journal'));
+    assert.ok(detailJson.includes('C:\\\\BLZ\\\\niveau\\\\src\\\\test.ts'));
+    assert.ok(detailJson.includes('Retour'));
+    assert.ok(detailJson.includes(`${report.id}:1`), 'la trace complète est découpée en pages navigables');
+
+    for (let index = 0; index < 10; index++) errorReports.recordErrorReport(new Error(`erreur ${index}`));
+    const firstListPage = errorViews.errorListContainer('admin', 0).toJSON() as { components: RawComponent[] };
+    assert.ok(inspect(firstListPage.components).count <= 40, 'une page complète de rapports reste sous la limite Discord de composants');
+    const secondListPage = JSON.stringify(errorViews.errorListContainer('admin', 1).toJSON());
+    assert.ok(secondListPage.includes('Page **2/2**'), 'la liste des rapports est paginée');
+
+    const errorCommand = require('../niveau/src/commands/admin/error') as typeof import('../niveau/src/commands/admin/error');
+    assert.equal(errorCommand.data.name, 'error');
+    assert.equal(errorCommand.data.toJSON().name_localizations?.fr, 'erreur');
+    assert.equal(errorCommand.data.toJSON().default_member_permissions, '8');
+    assert.equal(typeof errorCommand.execute, 'function');
+    assert.equal(typeof errorCommand.autocomplete, 'function');
+    assert.equal(typeof errorCommand.handleComponent, 'function');
+});
+
 test('mini-jeux : morpion et puissance 4', () => {
     const b = mini.newTicTacToe(); [0, 4, 8].forEach((i) => { b[i] = 1; });
     assert.equal(mini.tttWinner(b), 1);
@@ -366,6 +551,7 @@ function assertV2(payload: { components: Array<{ toJSON(): unknown }>; flags: nu
 test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp Voice', async () => {
     const ui = require('../niveau/src/ui/containers') as typeof import('../niveau/src/ui/containers');
     const prof = require('../niveau/src/commands/core/profil') as typeof import('../niveau/src/commands/core/profil');
+    const cardsR = require('../niveau/src/render/cards') as typeof import('../niveau/src/render/cards');
     const panel = require('../niveau/src/services/tempvoice/panel') as typeof import('../niveau/src/services/tempvoice/panel');
     users.getUser('v1', 'v1');
     users.setColumns('v1', { rank_index: 3, level: 30, xp: 250 });
@@ -373,7 +559,10 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
     assertV2(ui.v2(q.container, { files: q.files }), 'quêtes');
     assert.ok(JSON.stringify(q.container.toJSON()).includes('Rafraîchir'), 'bouton de rafraîchissement des quêtes');
     const profile = await prof.profileView({
-        users: { fetch: async () => ({ globalName: 'Test', username: 'Test', displayAvatarURL: () => '' }) },
+        users: {
+            cache: new Map(),
+            fetch: async () => ({ globalName: 'Test', username: 'Test', displayAvatarURL: () => '' }),
+        },
     } as never, null, 'v1', 'v1');
     assertV2(ui.v2(profile.container, { files: profile.files }), 'profil');
     assert.ok(JSON.stringify(profile.container.toJSON()).includes('Rafraîchir'), 'bouton de rafraîchissement du profil');
@@ -381,7 +570,77 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
     const noelView = await noelCommand.noelQuestsView('n1');
     assertV2(ui.v2(noelView.container, { files: noelView.files }), 'quêtes de Noël');
     assert.ok(JSON.stringify(noelView.container.toJSON()).includes('Rafraîchir'), 'bouton de rafraîchissement des quêtes de Noël');
-    assertV2(ui.v2(prof.achievementsView('v1', 'Test', true)), 'succès');
+    const deck = await prof.cardCollectionView(null, 'v1', 'Test', true);
+    assertV2(ui.v2(deck.container, { files: deck.files }), 'cartes');
+    const deckJson = JSON.stringify(deck.container.toJSON());
+    assert.ok(deckJson.includes('## Tes cartes'), 'le propriétaire voit un titre qui lui est adressé');
+    assert.ok(deckJson.includes('Page 1/15'), 'la page actuelle est indiquée par le bouton de navigation');
+    assert.ok(deckJson.includes(`prof:cards-count:v1:all`), 'le nombre de cartes est présenté dans le second groupe de boutons');
+    assert.ok(!deckJson.includes('Filtre : Toutes'), 'le footer de statistiques est supprimé');
+    const anotherDeck = await prof.cardCollectionView(null, 'v1', 'Test', false);
+    assert.ok(JSON.stringify(anotherDeck.container.toJSON()).includes('## Cartes de Test'), 'un autre visiteur voit le nom du propriétaire');
+    const messageCardPage = Math.floor(cardCatalog.sortCards(cardCatalog.CARD_CATALOG)
+        .findIndex((entry) => entry.key === 'messages:100') / cardsR.CARD_COLLECTION_PAGE_SIZE);
+    const editableDeck = await prof.cardCollectionView(null, 'cards-test', 'Test', true, messageCardPage);
+    const editableDeckJson = JSON.stringify(editableDeck.container.toJSON());
+    assert.ok(editableDeckJson.includes('card-pick:cards-test') || editableDeckJson.includes('card-toggle:cards-test'), 'le propriétaire peut sélectionner ses cartes récupérées');
+    users.getUser('cards-minimal', 'cards-minimal');
+    users.setColumns('cards-minimal', { messages: 100 });
+    const oneOwnedCardPage = Math.floor(cardCatalog.sortCards(cardCatalog.CARD_CATALOG)
+        .findIndex((entry) => entry.key === 'messages:100') / cardsR.CARD_COLLECTION_PAGE_SIZE);
+    const oneOwnedCardDeck = await prof.cardCollectionView(null, 'cards-minimal', 'Test', true, oneOwnedCardPage);
+    assert.ok(JSON.stringify(oneOwnedCardDeck.container.toJSON()).includes('card-toggle:cards-minimal'), 'les pages de moins de 3 cartes récupérées gardent un sélecteur fonctionnel');
+    let memberFetchCount = 0;
+    const cachedMember = { roles: { cache: new Map() } };
+    const cachedGuild = {
+        members: {
+            cache: new Map([['cards-minimal', cachedMember]]),
+            fetch: async () => { memberFetchCount++; return cachedMember; },
+        },
+    } as never;
+    await prof.cardCollectionView(cachedGuild, 'cards-minimal', 'Test', true, 0, 'owned');
+    assert.equal(memberFetchCount, 0, 'la navigation utilise les rôles déjà en cache au lieu de refaire un appel réseau');
+    const oneOwnedFilteredDeck = await prof.cardCollectionView(null, 'cards-minimal', 'Test', true, 0, 'owned');
+    const filteredJson = JSON.stringify(oneOwnedFilteredDeck.container.toJSON());
+    const customIds = filteredJson.match(/"custom_id":"[^"]+"/g)?.map((entry) => entry.slice(13, -1)) ?? [];
+    assert.equal(new Set(customIds).size, customIds.length, 'les boutons précédent/suivant gardent des identifiants uniques sur une seule page');
+    let pageModal: { toJSON(): unknown } | undefined;
+    await prof.handleComponent({
+        customId: 'prof:cards-jump:cards-minimal:0:owned',
+        user: { id: 'cards-minimal' },
+        guild: null,
+        client: { users: { cache: new Map() } },
+        isButton: () => true,
+        isStringSelectMenu: () => false,
+        isModalSubmit: () => false,
+        showModal: async (modal: { toJSON(): unknown }) => { pageModal = modal; },
+    } as never);
+    assert.ok(JSON.stringify(pageModal?.toJSON()).includes('cards-page-modal:cards-minimal:owned'), 'le bouton Page ouvre le modal pour le filtre courant');
+    let modalReply: unknown;
+    await prof.handleComponent({
+        customId: 'prof:cards-page-modal:cards-minimal:all',
+        user: { id: 'cards-minimal' },
+        guild: null,
+        client: { users: { cache: new Map() } },
+        isButton: () => false,
+        isStringSelectMenu: () => false,
+        isModalSubmit: () => true,
+        fields: { getTextInputValue: () => '999' },
+        deferUpdate: async () => undefined,
+        editReply: async (payload: unknown) => { modalReply = payload; },
+    } as never);
+    assert.ok(JSON.stringify(modalReply).includes('Page 15/15'), 'un numéro supérieur au maximum ouvre la dernière page');
+    await prof.handleComponent({
+        customId: `prof:card-toggle:cards-minimal:${oneOwnedCardPage}:all:${encodeURIComponent('messages:100')}`,
+        user: { id: 'cards-minimal' },
+        guild: null,
+        client: { users: { cache: new Map(), fetch: async () => ({ username: 'Test' }) } },
+        isButton: () => true,
+        isStringSelectMenu: () => false,
+        deferUpdate: async () => undefined,
+        editReply: async () => undefined,
+    } as never);
+    assert.deepEqual(cards.getCardCollection('cards-minimal').selected, ['messages:100'], 'le bouton de sélection ajoute bien la carte au profil');
     const insufficientRankView = prof.rankView('v1');
     assertV2(ui.v2(insufficientRankView), 'rang');
     const money = (require('../niveau/src/commands/_shared') as typeof import('../niveau/src/commands/_shared')).money;
@@ -411,8 +670,11 @@ test('Canvas : tous les rendus produisent un PNG (sans aucun asset fourni)', asy
     const grpR = require('../niveau/src/render/group') as typeof import('../niveau/src/render/group');
     const annR = require('../niveau/src/render/announce') as typeof import('../niveau/src/render/announce');
     const qR = require('../niveau/src/render/quests') as typeof import('../niveau/src/render/quests');
+    const cardsR = require('../niveau/src/render/cards') as typeof import('../niveau/src/render/cards');
     const statuses = Array<import('../niveau/src/render/noel').DayStatus>(24).fill('future');
     const emblem = { key: 'or', color: '#FFD700', name: 'Or' };
+    const cardSamples = cardCatalog.sortCards(cardCatalog.CARD_CATALOG).slice(0, cardsR.CARD_COLLECTION_PAGE_SIZE)
+        .map((definition, index) => ({ definition, owned: index % 2 === 0 }));
     const out = await Promise.all([
         noelR.renderNoelCommon({ day: 1, days: 24, title: 'Envoyer 500 messages', value: 120, goal: 500, unit: 'messages', mode: 'reach', status: 'open', statuses, yellow: 0 }),
         noelR.renderNoelCommon({ day: 14, days: 24, title: 'Moins de 5 messages vocaux', value: 9, goal: 5, unit: 'messages vocaux', mode: 'limit', status: 'failed', statuses, yellow: 0 }),
@@ -428,8 +690,42 @@ test('Canvas : tous les rendus produisent un PNG (sans aucun asset fourni)', asy
         annR.renderStreak({ name: 'A', streak: 12, reward: 1000, rank: emblem }),
         annR.renderQuestComplete({ name: 'A', title: 'Envoyer 100 messages', rarityLabel: 'Rare', rarityColor: '#3B82F6', starss: 5000, rank: emblem }),
         qR.renderQuests({ name: 'A', totalPct: 0, totalDone: 0, total: 44, rows: [] }),
+        cardsR.renderCardCollection(cardSamples),
     ]);
     out.forEach((b, i) => assert.ok(isPng(b), `rendu #${i} n'est pas un PNG`));
+});
+
+test('Cartes Canvas : conserve la position et le total du catalogue avec le filtre récupérées', async () => {
+    const canvas = require('canvas') as typeof import('canvas');
+    const cardsR = require('../niveau/src/render/cards') as typeof import('../niveau/src/render/cards');
+    const catalogue = cardCatalog.sortCards(cardCatalog.CARD_CATALOG)
+        .map((definition) => ({ definition, owned: true }));
+    const drawnTexts: string[] = [];
+    const prototype = canvas.CanvasRenderingContext2D.prototype;
+    const originalFillText = prototype.fillText;
+    prototype.fillText = function (text, x, y, maxWidth) {
+        drawnTexts.push(text);
+        if (maxWidth === undefined) return originalFillText.call(this, text, x, y);
+        return originalFillText.call(this, text, x, y, maxWidth);
+    };
+    try {
+        const christmasCard = catalogue.find((entry) => entry.definition.title.startsWith('🎄'))!;
+        await cardsR.renderCardCollection([catalogue[24], christmasCard], catalogue);
+    } finally {
+        prototype.fillText = originalFillText;
+    }
+
+    assert.ok(drawnTexts.includes('025/120'), 'le numéro de carte correspond à sa position réelle dans le catalogue');
+    assert.ok(drawnTexts.some((text) => text.startsWith('N° 025')), 'le numéro affiché sur la carte utilise aussi sa position réelle');
+    assert.ok(!drawnTexts.some((text) => text.includes('🎄')), 'les emojis des titres sont dessinés en image plutôt qu’en glyphe monochrome');
+
+    const oneCard = await canvas.loadImage(await cardsR.renderCardCollection([catalogue[0]], catalogue));
+    const fullPage = await canvas.loadImage(await cardsR.renderCardCollection(catalogue.slice(0, cardsR.CARD_COLLECTION_PAGE_SIZE), catalogue));
+    assert.deepEqual([oneCard.width, oneCard.height], [fullPage.width, fullPage.height], 'le format et la taille des cartes restent identiques quelle que soit la quantité');
+    const cornerProbe = canvas.createCanvas(oneCard.width, oneCard.height).getContext('2d');
+    cornerProbe.drawImage(oneCard, 0, 0);
+    assert.equal(cornerProbe.getImageData(0, 0, 1, 1).data[3], 0, 'les marges sont transparentes pour éviter que Discord ne coupe les cartes');
+    assert.ok(cornerProbe.getImageData(40, 40, 1, 1).data[3] > 0, 'une collection part de la position en haut à gauche de la grille');
 });
 
 test('Boutique : bouton d’achat désactivé si fonds insuffisants ou en recharge', async () => {

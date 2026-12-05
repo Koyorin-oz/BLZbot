@@ -88,6 +88,36 @@ CREATE TABLE IF NOT EXISTS noel_achievements (
     at INTEGER NOT NULL,
     PRIMARY KEY (user_id, quest_key)
 );
+CREATE TABLE IF NOT EXISTS user_card_stats (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    eligible_voice_minutes INTEGER NOT NULL DEFAULT 0,
+    images INTEGER NOT NULL DEFAULT 0,
+    gifs INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS user_card_unlocks (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    card_key TEXT NOT NULL,
+    unlocked_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, card_key)
+);
+CREATE TABLE IF NOT EXISTS error_reports (
+    id TEXT PRIMARY KEY,
+    created_at INTEGER NOT NULL,
+    level TEXT NOT NULL,
+    error_name TEXT NOT NULL,
+    message TEXT NOT NULL,
+    stack TEXT NOT NULL,
+    source_file TEXT,
+    user_id TEXT,
+    username TEXT,
+    guild_id TEXT,
+    guild_name TEXT,
+    channel_id TEXT,
+    channel_name TEXT,
+    command_name TEXT,
+    source TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_error_reports_created_at ON error_reports(created_at DESC);
 CREATE TABLE IF NOT EXISTS noel_common (
     day INTEGER PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'open',   -- open | success | failed

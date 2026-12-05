@@ -1,5 +1,6 @@
 // DESTINATION: niveau/src/utils/logger.ts   (remplace logger.js)
 import path from 'node:path';
+import { recordErrorReport, type ErrorReport, type ErrorReportContext } from '../services/error-reports';
 
 const LEVELS = { NONE: 0, ERROR: 1, WARN: 2, INFO: 3, DEBUG: 4 } as const;
 type LevelName = keyof typeof LEVELS;
@@ -44,8 +45,27 @@ function emit(level: EmitLevel, message: string, args: unknown[]): void {
     fn(`${prefix} ${msg}`);
 }
 
+function fullErrorText(message: string, args: unknown[]): string {
+    const extra = args.map((arg) => arg instanceof Error ? arg.stack || arg.message : String(arg));
+    return [message, ...extra].filter(Boolean).join(' ');
+}
+
+function logError(message: string, args: unknown[]): void {
+    try {
+        recordErrorReport(fullErrorText(message, args));
+    } catch (error) {
+        console.error('[ERROR] Impossible d’enregistrer le rapport d’erreur :', error);
+    }
+    if (currentLevel >= LEVELS.ERROR) emit('error', message, args);
+}
+
 const logger = {
-    error: (message: string, ...args: unknown[]): void => { if (currentLevel >= LEVELS.ERROR) emit('error', message, args); },
+    error: (message: string, ...args: unknown[]): void => { logError(message, args); },
+    report: (error: unknown, context: ErrorReportContext = {}): ErrorReport => {
+        const report = recordErrorReport(error, context);
+        if (currentLevel >= LEVELS.ERROR) emit('error', `[${report.id}] ${report.stack}`, []);
+        return report;
+    },
     warn: (message: string, ...args: unknown[]): void => { if (currentLevel >= LEVELS.WARN) emit('warn', message, args); },
     info: (message: string, ...args: unknown[]): void => { if (currentLevel >= LEVELS.INFO) emit('info', message, args); },
     debug: (message: string, ...args: unknown[]): void => { if (currentLevel >= LEVELS.DEBUG) emit('debug', message, args); },

@@ -6,6 +6,7 @@ import { grantStarss } from './economy';
 import { addTp, getGroupInfo, getGroupOfUser } from './groups';
 import { getMultipliers, grantXp } from './progression';
 import { handleQuestEvent } from './quests/service';
+import { recordStaffReply, trackCardMedia, trackEligibleVoiceMinute } from './cards/service';
 import { recordStreakActivity } from './streak';
 import { notifyStreak } from './notify';
 import * as noel from './noel/service';
@@ -43,10 +44,62 @@ export function countImages(message: Message): number {
     return n;
 }
 
-export function hasGif(message: Message): boolean {
+type MediaMessage = Pick<Message, 'attachments' | 'embeds' | 'content'>;
+
+export function hasGif(message: MediaMessage): boolean {
     for (const a of message.attachments.values()) if (a.contentType === 'image/gif' || /\.gif(\?.*)?$/i.test(a.name ?? '')) return true;
     if (message.embeds.some((e) => e.data.type === 'gifv' || /tenor\.com|giphy\.com/i.test(e.url ?? ''))) return true;
     return /(tenor\.com|giphy\.com|\.gif(\?|\s|$))/i.test(message.content);
+}
+
+export function countCardMedia(message: MediaMessage): { images: number; gifs: number } {
+    let images = 0;
+    let gifs = 0;
+    const seenUrls = new Set<string>();
+    for (const attachment of message.attachments.values()) {
+        const source = `${attachment.name ?? ''} ${attachment.url}`;
+        const isGif = attachment.contentType === 'image/gif' || /\.gif(?:[?#].*)?$/i.test(source);
+        if (isGif) gifs++;
+        else if (attachment.contentType?.startsWith('image/') || IMAGE_EXT.test(source)) images++;
+        seenUrls.add(attachment.url);
+    }
+
+    for (const embed of message.embeds) {
+        const embedMedia = [embed.image?.url, embed.thumbnail?.url, embed.video?.url].filter((url): url is string => !!url);
+        const isGifEmbed = embed.data.type === 'gifv' || /tenor\.com|giphy\.com/i.test(embed.url ?? '')
+            || embedMedia.some((url) => /\.gif(?:[?#].*)?$/i.test(url));
+        if (isGifEmbed) {
+            const url = embed.url ?? embed.video?.url ?? embed.image?.url ?? embed.thumbnail?.url;
+            if (!url || !seenUrls.has(url)) {
+                gifs++;
+                if (url) seenUrls.add(url);
+            }
+            continue;
+        }
+        for (const url of embedMedia) {
+            if (url && !seenUrls.has(url) && IMAGE_EXT.test(url)) {
+                images++;
+                seenUrls.add(url);
+            }
+        }
+    }
+
+    const linkedMedia = [...message.content.matchAll(/https?:\/\/[^\s<>]+/gi)]
+        .map((match) => match[0].replace(/[),.!?]+$/, ''))
+        .filter((url) => IMAGE_EXT.test(url) || /tenor\.com|giphy\.com/i.test(url));
+    for (const url of new Set(linkedMedia)) {
+        if (seenUrls.has(url)) continue;
+        if (/\.gif(?:[?#].*)?$/i.test(url) || /tenor\.com|giphy\.com/i.test(url)) {
+            gifs++;
+            seenUrls.add(url);
+        } else if (IMAGE_EXT.test(url)) {
+            images++;
+            seenUrls.add(url);
+        }
+    }
+
+    if (!gifs && hasGif(message)) gifs = 1;
+    return { images, gifs };
 }
 
 function groupTpForMessage(message: Message): boolean {
@@ -72,10 +125,12 @@ export async function handleMessage(message: Message, client: Client): Promise<v
     const rewardable = now - (lastReward.get(userId) ?? 0) >= MESSAGE_REWARD_COOLDOWN_MS;
     const images = countImages(message);
     const inMedias = !!env.channels.medias && message.channelId === env.channels.medias;
+    const cardMedia = countCardMedia(message);
 
     // Stats permanentes
     addToColumn(userId, 'messages', 1);
     if (images > 0 && inMedias) addToColumn(userId, 'images', images);
+    trackCardMedia(userId, cardMedia.images, cardMedia.gifs);
 
     // XP / starss (activité)
     if (rewardable) {
@@ -93,8 +148,18 @@ export async function handleMessage(message: Message, client: Client): Promise<v
     // Quêtes
     let repliedRankIndex: number | null = null;
     if (message.reference?.messageId) {
-        const ref = await message.fetchReference().catch(() => null);
-        if (ref && !ref.author.bot && ref.author.id !== userId) repliedRankIndex = getUser(ref.author.id, ref.author.username).rank_index;
+        const ref = await message.fetchReference().catch((error) => {
+            logger.warn(`[cards] référence du message ${message.id} non récupérée : ${(error as Error).message}`);
+            return null;
+        });
+        if (ref && !ref.author.bot && ref.author.id !== userId) {
+            repliedRankIndex = getUser(ref.author.id, ref.author.username).rank_index;
+            const authorMember = message.member ?? (message.guild ? await message.guild.members.fetch(userId).catch((error) => {
+                logger.warn(`[cards] membre ${userId} inaccessible pour vérifier une réponse staff : ${(error as Error).message}`);
+                return null;
+            }) : null);
+            recordStaffReply(ref.author.id, userId, new Set(authorMember?.roles.cache.keys()));
+        }
     }
     handleQuestEvent(userId, { t: 'message', content: message.content, images, inMedias, repliedRankIndex });
 
@@ -148,6 +213,7 @@ export async function voiceTick(client: Client): Promise<void> {
                 if (alone) continue; // aucune récompense seul dans un salon
 
                 addToColumn(userId, 'voice_minutes', 1);
+                if (!vs.mute && !vs.selfMute && !vs.deaf && !vs.selfDeaf) trackEligibleVoiceMinute(userId);
                 const mult = getMultipliers(userId);
                 grantXp(userId, XP_PER_VOICE_MINUTE * mult.xp, 'activity');
                 grantStarss(userId, Math.round(STARSS_PER_VOICE_MINUTE * mult.starss));

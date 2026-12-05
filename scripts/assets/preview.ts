@@ -55,7 +55,7 @@ async function main(): Promise<void> {
     save('niveau-superieur', await renderLevelUp({ name: 'Roxxor', level: 37, ratio: 0.6, blocked: false, rank: emblem }));
     save('nouveau-rang', await renderRankUp({ name: 'Roxxor', rank: emblem }));
     const user = { id: '1', username: 'Roxxor', xp: 250, level: 50, rank_index: 4, pending_xp: 0, starss: 12000, tp: 0, messages: 1200, voice_minutes: 300, images: 3, minigames_won: 2, streak: 12, streak_record: 20, streak_validated_date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date()), streak_today_date: null, streak_today_messages: 0, streak_today_voice: 0, xp_boost_until: 0, starss_boost_until: 0, last_pay_ms: 0, last_buy_xp_boost_ms: 0, last_buy_starss_boost_ms: 0, shown_achievements: '[]', created_at: 0 };
-    save('profil', await renderProfile({ user, displayName: 'Roxxor', avatarUrl: '', group: null, achievements: ['c_salut', 'noel:msg50'] }));
+    save('profil', await renderProfile({ user, displayName: 'Roxxor', avatarUrl: '', group: null, cards: [] }));
     save('carte-des-rangs', await renderRankMap(4));
     save('calendrier', await renderCalendar(5, [1, 2, 3]));
     console.log(`\nAperçus dans ${OUT}`);

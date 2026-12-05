@@ -1,30 +1,23 @@
 // DESTINATION: niveau/src/render/profile.ts
-import { createCanvas, loadImage, Image } from 'canvas';
+import { createCanvas } from 'canvas';
 import { RANKS, xpCostOfLevel } from '../config/ranks';
 import type { GroupInfo } from '../services/groups';
-import { QUEST_BY_KEY } from '../services/quests/definitions';
-import { INDIVIDUAL_BY_KEY } from '../services/noel/config';
+import type { CardRarity } from '../services/cards/catalog';
 import { effectiveStreak } from '../services/streak';
 import { isBlocked } from '../services/progression';
 import type { UserRow } from '../services/users';
 import { fmt } from '../utils/time';
-import { FONT, drawRankEmblem, ensureFonts, fitText, roundRect } from './common';
-import { drawBackground, drawIcon } from './theme';
+import { FONT, drawRankEmblem, ensureFonts, fitText, roundRect, wrapLines } from './common';
+import { drawBackground, drawIcon, fetchAvatar } from './theme';
 
 const W = 1000, H = 560;
-
-/** Titre d'un succès affichable : quête classique (`c_salut`) ou succès Noël (`noel:msg50`). */
-export function achievementTitle(key: string): string {
-    if (key.startsWith('noel:')) return `🎄 ${INDIVIDUAL_BY_KEY.get(key.slice(5) as never)?.title ?? key}`;
-    return QUEST_BY_KEY.get(key)?.title ?? key;
-}
 
 export interface ProfileInput {
     user: UserRow;
     displayName: string;
     avatarUrl: string;
     group: GroupInfo | null;
-    achievements: string[]; // 0 à 3 clés
+    cards: Array<{ title: string; rarity: CardRarity; icon: string }>;
 }
 
 export async function renderProfile(p: ProfileInput): Promise<Buffer> {
@@ -42,8 +35,7 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
     ctx.fillRect(0, 0, W, 6);
 
     // ── Haut gauche : avatar + pseudo + streak ──
-    let avatar: Image | null = null;
-    try { avatar = await loadImage(p.avatarUrl); } catch { /* avatar indisponible */ }
+    const avatar = await fetchAvatar(p.avatarUrl);
     ctx.save();
     ctx.beginPath();
     ctx.arc(110, 110, 70, 0, Math.PI * 2);
@@ -128,42 +120,49 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
         ctx.fillText("N'est pas dans un groupe", 62, boxY + 100);
     }
 
-    // ── Bas droite : 3 succès ──
+    // ── Bas droite : 3 cartes choisies ──
     ctx.fillStyle = '#ffffff10';
     roundRect(ctx, 400, boxY, 560, boxH, 20);
     ctx.fill();
     ctx.fillStyle = '#b8bfdc';
     ctx.font = FONT(18);
-    ctx.fillText('SUCCÈS', 422, boxY + 38);
+    ctx.fillText('CARTES', 422, boxY + 38);
+    const rarityColors: Record<CardRarity, string> = {
+        speciale: '#7ef9d4', legendaire: '#ffd166', mythique: '#e778ff',
+        epique: '#a855f7', rare: '#3b82f6', commune: '#cbd5e1',
+    };
     for (let i = 0; i < 3; i++) {
         const x = 422 + i * 176, y = boxY + 58, w = 164, h = 112;
-        ctx.fillStyle = '#ffffff0d';
+        const selected = p.cards[i];
+        const color = selected ? rarityColors[selected.rarity] : '#ffffff22';
+        const tile = ctx.createLinearGradient(x, y, x + w, y + h);
+        tile.addColorStop(0, selected ? `${color}36` : '#ffffff0d');
+        tile.addColorStop(1, '#080b14');
+        ctx.fillStyle = tile;
         roundRect(ctx, x, y, w, h, 14);
         ctx.fill();
-        const key = p.achievements[i];
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = color;
+        ctx.stroke();
         ctx.textAlign = 'center';
-        if (!key) {
+        if (!selected) {
             ctx.fillStyle = '#5a6088';
             ctx.font = FONT(36, true);
             ctx.fillText('+', x + w / 2, y + 68);
             continue;
         }
-        const slug = key.startsWith('noel:') ? `ach-${key.slice(5)}` : `rarity-${QUEST_BY_KEY.get(key)?.rarity ?? 'commune'}`;
-        const drawn = await drawIcon(ctx, slug, x + w / 2, y + 30, 40);
+        const isAsset = selected.icon.startsWith('rank-') || selected.icon.startsWith('rarity-') || selected.icon.startsWith('icon-');
+        const drawn = isAsset ? await drawIcon(ctx, selected.icon, x + w / 2, y + 32, 38) : false;
         if (!drawn) {
-            ctx.fillStyle = '#ffd166';
+            ctx.fillStyle = color;
             ctx.font = FONT(30, true);
-            ctx.fillText('★', x + w / 2, y + 40);
+            ctx.fillText(isAsset ? '✦' : selected.icon.slice(0, 1).toUpperCase(), x + w / 2, y + 42);
         }
         ctx.fillStyle = '#ffffff';
-        ctx.font = FONT(14);
-        const words = achievementTitle(key).replace(/[^\p{L}\p{N}\s’'.,-]/gu, '').replace(/\s+/g, ' ').trim().split(' ');
-        let line = '', row = 0;
-        for (const word of words) {
-            const t = line ? `${line} ${word}` : word;
-            if (ctx.measureText(t).width > w - 16 && line) { ctx.fillText(line, x + w / 2, y + 62 + row * 17); line = word; row++; if (row > 2) break; } else line = t;
-        }
-        if (row <= 2) ctx.fillText(line, x + w / 2, y + 62 + row * 17);
+        ctx.font = FONT(12, true);
+        wrapLines(ctx, selected.title, w - 12).slice(0, 3).forEach((line, row) => {
+            ctx.fillText(line, x + w / 2, y + 65 + row * 14);
+        });
     }
     return canvas.toBuffer('image/png');
 }

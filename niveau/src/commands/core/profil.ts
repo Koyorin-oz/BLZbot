@@ -1,37 +1,64 @@
 // DESTINATION: niveau/src/commands/core/profil.ts
 import {
     ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, ChatInputCommandInteraction,
-    Client, Guild, SlashCommandBuilder, StringSelectMenuBuilder, StringSelectMenuInteraction,
+    Client, Guild, ModalBuilder, ModalSubmitInteraction, SlashCommandBuilder, StringSelectMenuBuilder,
+    StringSelectMenuInteraction, TextInputBuilder, TextInputStyle,
 } from 'discord.js';
 import { RANKS, isLastRank, rankMaxLevel } from '../../config/ranks';
 import { getGroupInfo, getGroupOfUser } from '../../services/groups';
 import { evaluateConditions, isBlocked, promote } from '../../services/progression';
-import { QUEST_BY_KEY, QuestDef, RARITIES, RARITY_META, REROLL_PRICE, Rarity } from '../../services/quests/definitions';
-import { getActiveQuests, getCompletedKeys, getQuestStats, rerollQuest } from '../../services/quests/service';
-import { INDIVIDUAL_BY_KEY } from '../../services/noel/config';
-import { getAchievements } from '../../services/noel/service';
-import { getUser, setColumns } from '../../services/users';
-import { renderProfile, achievementTitle } from '../../render/profile';
+import { QuestDef, RARITIES, RARITY_META, REROLL_PRICE, Rarity } from '../../services/quests/definitions';
+import { getActiveQuests, getQuestStats, rerollQuest } from '../../services/quests/service';
+import { CARD_CATALOG, sortCards } from '../../services/cards/catalog';
+import { getCardCollection, setSelectedCards } from '../../services/cards/service';
+import { getUser } from '../../services/users';
+import { renderProfile } from '../../render/profile';
 import { renderRankMap } from '../../render/rankmap';
 import { renderQuests } from '../../render/quests';
 import { renderGroup } from '../../render/group';
+import { CARD_COLLECTION_PAGE_SIZE, renderCardCollection } from '../../render/cards';
 import { COLORS, card, fail, row, v2, v2Edit } from '../../ui/containers';
 import { userAvatars } from '../../utils/discord';
 import { fmt } from '../../utils/time';
 import { hexToInt, money } from '../_shared';
+import logger = require('../../utils/logger');
 
 const PREFIX = 'prof:';
 
+export async function retryDiscordAcknowledgement<T>(acknowledge: () => Promise<T>): Promise<T> {
+    try {
+        return await acknowledge();
+    } catch (error) {
+        const response = error as { name?: unknown; status?: unknown };
+        if (response.name !== 'HTTPError' || response.status !== 503) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return acknowledge();
+    }
+}
+
+async function fetchTargetMember(guild: Guild | null, userId: string, refresh = false) {
+    if (!guild) return null;
+    const cachedMember = guild.members.cache.get(userId);
+    if (cachedMember && !refresh) return cachedMember;
+    try {
+        return await guild.members.fetch({ user: userId, force: refresh });
+    } catch (error) {
+        if ((error as { code?: number }).code === 10007) return null;
+        logger.warn(`[cards] rôles de ${userId} non vérifiés sur ${guild.name} : ${(error as Error).message}`);
+        throw error;
+    }
+}
+
 export const data = new SlashCommandBuilder()
     .setName('profil')
-    .setDescription('Affiche ton profil : rang, niveau, streak, groupe et succès.')
+    .setDescription('Affiche ton profil : rang, niveau, streak, groupe et cartes.')
     .addUserOption((o) => o.setName('membre').setDescription('Le membre dont tu veux voir le profil'));
 
 function profileButtons(targetId: string, viewerId: string, user: ReturnType<typeof getUser>) {
     const rows: Array<ActionRowBuilder<ButtonBuilder>> = [
         row(
             new ButtonBuilder().setCustomId(`${PREFIX}quests:${targetId}`).setLabel('Quêtes').setEmoji('📜').setStyle(ButtonStyle.Primary),
-            new ButtonBuilder().setCustomId(`${PREFIX}ach:${targetId}`).setLabel('Succès').setEmoji('🏅').setStyle(ButtonStyle.Primary),
+            new ButtonBuilder().setCustomId(`${PREFIX}cards:${targetId}:0:all`).setLabel('Cartes').setEmoji('🃏').setStyle(ButtonStyle.Primary),
             new ButtonBuilder().setCustomId(`${PREFIX}group:${targetId}`).setLabel('Groupe').setEmoji('👥').setStyle(ButtonStyle.Primary),
             new ButtonBuilder().setCustomId(`${PREFIX}map:${targetId}`).setLabel('Carte des rangs').setEmoji('🗺️').setStyle(ButtonStyle.Secondary),
             new ButtonBuilder().setCustomId(`${PREFIX}refresh:${targetId}`).setLabel('Rafraîchir').setEmoji('🔄').setStyle(ButtonStyle.Secondary),
@@ -49,17 +76,18 @@ function profileButtons(targetId: string, viewerId: string, user: ReturnType<typ
     return rows;
 }
 
-export async function profileView(client: Client, guild: Guild | null, targetId: string, viewerId: string) {
-    const target = await client.users.fetch(targetId).catch(() => null);
-    const member = guild?.members.cache.get(targetId);
+export async function profileView(client: Client, guild: Guild | null, targetId: string, viewerId: string, refreshMember = false) {
+    const target = client.users.cache.get(targetId) ?? await client.users.fetch(targetId).catch(() => null);
+    const member = await fetchTargetMember(guild, targetId, refreshMember);
     const name = member?.displayName ?? target?.globalName ?? target?.username ?? getUser(targetId).username;
     const user = getUser(targetId, name);
     const g = getGroupOfUser(targetId);
-    let shown: string[] = [];
-    try { shown = JSON.parse(user.shown_achievements) as string[]; } catch { /* valeur invalide */ }
+    const collection = getCardCollection(targetId, new Set(member?.roles.cache.keys()), viewerId === targetId);
+    const cardByKey = new Map(collection.cards.map((entry) => [entry.definition.key, entry.definition]));
     const png = await renderProfile({
         user, displayName: name, avatarUrl: target?.displayAvatarURL({ extension: 'png', size: 256 }) ?? '',
-        group: g ? getGroupInfo(g.id) ?? null : null, achievements: shown.slice(0, 3),
+        group: g ? getGroupInfo(g.id) ?? null : null,
+        cards: collection.selected.map((key) => cardByKey.get(key)).filter((entry): entry is NonNullable<typeof entry> => !!entry),
     });
     return {
         container: card({ image: 'profil.png', color: hexToInt(RANKS[user.rank_index].color), rows: profileButtons(targetId, viewerId, user) }),
@@ -68,7 +96,7 @@ export async function profileView(client: Client, guild: Guild | null, targetId:
 }
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
-    await interaction.deferReply();
+    await retryDiscordAcknowledgement(() => interaction.deferReply());
     const target = interaction.options.getUser('membre') ?? interaction.user;
     if (target.bot) { await interaction.editReply(fail('Les bots n’ont pas de profil.', { ephemeral: false }) as never); return; }
     const { container, files } = await profileView(interaction.client, interaction.guild, target.id, interaction.user.id);
@@ -131,9 +159,9 @@ export async function questsView(targetId: string, name: string, canReroll: bool
 interface OwnedAchievement { key: string; title: string }
 
 function ownedAchievements(userId: string): OwnedAchievement[] {
-    const quests = getCompletedKeys(userId).reverse().map((d) => ({ key: d.quest_key, title: QUEST_BY_KEY.get(d.quest_key)?.title ?? d.quest_key }));
-    const noel = getAchievements(userId).map((k) => ({ key: `noel:${k}`, title: `🎄 ${INDIVIDUAL_BY_KEY.get(k)?.title ?? k}` }));
-    return [...noel, ...quests];
+    return getCardCollection(userId).cards
+        .filter((entry) => entry.owned)
+        .map((entry) => ({ key: entry.definition.key, title: entry.definition.title }));
 }
 
 export function achievementsView(targetId: string, name: string, editable: boolean, notice?: string) {
@@ -161,6 +189,115 @@ export function achievementsView(targetId: string, name: string, editable: boole
         footer: `${owned.length} succès · ⭐ = affiché sur le profil`,
         rows: rows as never,
     });
+}
+
+type CardFilter = 'all' | 'owned';
+
+async function getCurrentRoleIds(guild: Guild | null, userId: string, refresh = false): Promise<Set<string>> {
+    if (!guild) return new Set();
+    const member = await fetchTargetMember(guild, userId, refresh);
+    return new Set(member?.roles.cache.keys());
+}
+
+export async function cardCollectionView(
+    guild: Guild | null,
+    targetId: string,
+    name: string,
+    editable: boolean,
+    page = 0,
+    filter: CardFilter = 'all',
+    refreshRoles = false,
+) {
+    const collection = getCardCollection(targetId, await getCurrentRoleIds(guild, targetId, refreshRoles), editable);
+    const statusByKey = new Map(collection.cards.map((entry) => [entry.definition.key, entry]));
+    const allCards = sortCards(CARD_CATALOG).map((definition) => statusByKey.get(definition.key)!);
+    const available = filter === 'owned' ? allCards.filter((entry) => entry.owned) : allCards;
+    const pageCount = Math.max(1, Math.ceil(available.length / CARD_COLLECTION_PAGE_SIZE));
+    const currentPage = Math.max(0, Math.min(page, pageCount - 1));
+    const pageCards = available.slice(currentPage * CARD_COLLECTION_PAGE_SIZE, (currentPage + 1) * CARD_COLLECTION_PAGE_SIZE);
+    const ownedCount = collection.cards.filter((entry) => entry.owned).length;
+    const pageOwned = pageCards.filter((entry) => entry.owned);
+    const pageOwnedKeys = new Set(pageOwned.map((entry) => entry.definition.key));
+    const selectedOutsidePage = collection.selected.filter((key) => !pageOwnedKeys.has(key)).length;
+    const remainingSlots = Math.max(0, 3 - selectedOutsidePage);
+    const rows: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>> = [];
+
+    if (editable && pageOwned.length && remainingSlots > 0) {
+        if (pageOwned.length < 3) {
+            rows.push(row(...pageOwned.map((entry) => {
+                const selected = collection.selected.includes(entry.definition.key);
+                return new ButtonBuilder()
+                    .setCustomId(`${PREFIX}card-toggle:${targetId}:${currentPage}:${filter}:${encodeURIComponent(entry.definition.key)}`)
+                    .setLabel(`${selected ? '✓ ' : '+ '}${entry.definition.title}`.slice(0, 80))
+                    .setStyle(selected ? ButtonStyle.Success : ButtonStyle.Secondary)
+                    .setDisabled(!selected && collection.selected.length >= 3);
+            })));
+        } else {
+            rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+                new StringSelectMenuBuilder()
+                    .setCustomId(`${PREFIX}card-pick:${targetId}:${currentPage}:${filter}`)
+                    .setPlaceholder('Choisis jusqu’à 3 cartes à afficher sur ton profil')
+                    .setMinValues(0)
+                    .setMaxValues(Math.min(3, remainingSlots))
+                    .addOptions(pageOwned.map((entry) => ({
+                        label: entry.definition.title.slice(0, 100),
+                        value: entry.definition.key,
+                        default: collection.selected.includes(entry.definition.key),
+                    }))),
+            ));
+        }
+    }
+
+    rows.push(row(
+        new ButtonBuilder()
+            .setCustomId(`${PREFIX}cards-page:${targetId}:${Math.max(0, currentPage - 1)}:${filter}:prev`)
+            .setLabel('◀')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(currentPage === 0),
+        new ButtonBuilder()
+            .setCustomId(`${PREFIX}cards-filter:${targetId}:0:${filter === 'all' ? 'owned' : 'all'}`)
+            .setLabel(filter === 'all' ? 'Afficher : Toutes' : 'Afficher : Récupérées')
+            .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+            .setCustomId(`${PREFIX}cards-page:${targetId}:${Math.min(pageCount - 1, currentPage + 1)}:${filter}:next`)
+            .setLabel('▶')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(currentPage >= pageCount - 1),
+        new ButtonBuilder()
+            .setCustomId(`${PREFIX}cards-refresh:${targetId}:${currentPage}:${filter}`)
+            .setLabel('Rafraîchir')
+            .setEmoji('🔄')
+            .setStyle(ButtonStyle.Secondary),
+    ));
+    rows.push(row(
+        new ButtonBuilder()
+            .setCustomId(`${PREFIX}cards-count:${targetId}:${filter}`)
+            .setLabel(`${ownedCount}/${collection.cards.length} cartes`)
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(true),
+        new ButtonBuilder()
+            .setCustomId(`${PREFIX}cards-jump:${targetId}:${currentPage}:${filter}`)
+            .setLabel(`Page ${currentPage + 1}/${pageCount}`)
+            .setStyle(ButtonStyle.Secondary),
+    ));
+
+    let description = filter === 'owned' ? 'Cartes récupérées' : 'Toutes les cartes du catalogue';
+    if (editable && remainingSlots === 0) description += '\n\nTes 3 emplacements sont utilisés sur d’autres pages. Retire-en une pour en choisir une ici.';
+
+    const png = await renderCardCollection(pageCards, allCards);
+
+    const containerTitle = editable ? 'Tes cartes' : `Cartes de ${name}`;
+    return {
+        container: card({
+            title: containerTitle,
+            description,
+            image: 'cartes.png',
+            imageAlt: `Page ${currentPage + 1} sur ${pageCount}, ${pageCards.length} cartes affichées. ${ownedCount} cartes récupérées sur ${collection.cards.length}.`,
+            color: COLORS.main,
+            rows: rows as never,
+        }),
+        files: [new AttachmentBuilder(png, { name: 'cartes.png' })],
+    };
 }
 
 export function rankView(userId: string) {
@@ -224,18 +361,90 @@ export async function groupViewFor(client: import('discord.js').Client, targetId
 
 export const componentPrefixes = [PREFIX];
 
-export async function handleComponent(interaction: ButtonInteraction | StringSelectMenuInteraction): Promise<void> {
-    const [, action, targetId, extra] = interaction.customId.split(':');
+export async function handleComponent(interaction: ButtonInteraction | StringSelectMenuInteraction | ModalSubmitInteraction): Promise<void> {
+    const [, action, targetId, extra, extra2, extra3] = interaction.customId.split(':');
     const self = interaction.user.id === targetId;
-    const name = interaction.guild?.members.cache.get(targetId)?.displayName ?? (await interaction.client.users.fetch(targetId).catch(() => null))?.username ?? 'Joueur';
+    const cachedUser = interaction.client.users.cache.get(targetId);
+    const name = interaction.guild?.members.cache.get(targetId)?.displayName ?? cachedUser?.globalName ?? cachedUser?.username ?? 'Joueur';
     const eph = { ephemeral: true } as const;
 
-    if (interaction.isStringSelectMenu() && action === 'pick') {
+    if (interaction.isButton() && action === 'card-toggle') {
         if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.', eph) as never); return; }
-        const owned = new Set(ownedAchievements(targetId).map((a) => a.key));
-        const picked = interaction.values.filter((v) => owned.has(v)).slice(0, 3);
-        setColumns(targetId, { shown_achievements: JSON.stringify(picked) });
-        await interaction.update(v2Edit(achievementsView(targetId, name, true, `✅ Succès affichés : ${picked.map(achievementTitle).join(' · ') || 'aucun'}`)) as never);
+        let key: string;
+        try {
+            key = decodeURIComponent(extra3 ?? '');
+        } catch {
+            await interaction.reply(fail('Cette carte n’est plus disponible.', eph) as never);
+            return;
+        }
+        await retryDiscordAcknowledgement(() => interaction.deferUpdate());
+        const page = Math.max(0, Number.parseInt(extra ?? '0', 10) || 0);
+        const filter: CardFilter = extra2 === 'owned' ? 'owned' : 'all';
+        const collection = getCardCollection(targetId, await getCurrentRoleIds(interaction.guild, targetId), true);
+        const statusByKey = new Map(collection.cards.map((entry) => [entry.definition.key, entry]));
+        const available = sortCards(CARD_CATALOG)
+            .map((definition) => statusByKey.get(definition.key)!)
+            .filter((entry) => filter === 'owned' ? entry.owned : true);
+        const pageCount = Math.max(1, Math.ceil(available.length / CARD_COLLECTION_PAGE_SIZE));
+        const currentPage = Math.min(page, pageCount - 1);
+        const visibleKeys = new Set(available
+            .slice(currentPage * CARD_COLLECTION_PAGE_SIZE, (currentPage + 1) * CARD_COLLECTION_PAGE_SIZE)
+            .filter((entry) => entry.owned)
+            .map((entry) => entry.definition.key));
+        if (!visibleKeys.has(key)) {
+            await interaction.followUp(fail('Cette carte n’est plus récupérée sur cette page. Actualise la collection.', eph) as never);
+            return;
+        }
+        const selected = collection.selected.includes(key)
+            ? collection.selected.filter((selectedKey) => selectedKey !== key)
+            : collection.selected.length < 3 ? [...collection.selected, key] : null;
+        if (!selected) {
+            await interaction.followUp(fail('Tu peux afficher au maximum 3 cartes. Retire-en une avant d’en ajouter une autre.', eph) as never);
+            return;
+        }
+        setSelectedCards(targetId, selected);
+        const { container, files } = await cardCollectionView(interaction.guild, targetId, name, true, currentPage, filter);
+        await interaction.editReply(v2Edit(container, { files }) as never);
+        return;
+    }
+
+    if (interaction.isStringSelectMenu() && action === 'card-pick') {
+        if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.', eph) as never); return; }
+        await retryDiscordAcknowledgement(() => interaction.deferUpdate());
+        const page = Math.max(0, Number.parseInt(extra ?? '0', 10) || 0);
+        const filter: CardFilter = extra2 === 'owned' ? 'owned' : 'all';
+        const collection = getCardCollection(targetId, await getCurrentRoleIds(interaction.guild, targetId), true);
+        const statusByKey = new Map(collection.cards.map((entry) => [entry.definition.key, entry]));
+        const visible = sortCards(CARD_CATALOG)
+            .map((definition) => statusByKey.get(definition.key)!)
+            .filter((entry) => filter === 'owned' ? entry.owned : true)
+            .slice(page * CARD_COLLECTION_PAGE_SIZE, (page + 1) * CARD_COLLECTION_PAGE_SIZE)
+            .filter((entry) => entry.owned);
+        const pageKeys = new Set(visible.map((entry) => entry.definition.key));
+        const kept = collection.selected.filter((key) => !pageKeys.has(key));
+        const picked = interaction.values.filter((key) => pageKeys.has(key));
+        if (kept.length + picked.length > 3) {
+            await interaction.followUp(fail('Tu peux afficher au maximum 3 cartes. Retire-en une sur une autre page pour continuer.', eph) as never);
+            return;
+        }
+        setSelectedCards(targetId, [...kept, ...picked]);
+        const { container, files } = await cardCollectionView(interaction.guild, targetId, name, true, page, filter);
+        await interaction.editReply(v2Edit(container, { files }) as never);
+        return;
+    }
+    if (interaction.isModalSubmit() && action === 'cards-page-modal') {
+        const pageValue = interaction.fields.getTextInputValue('page').trim();
+        const requestedPage = Number(pageValue);
+        if (!pageValue || !Number.isInteger(requestedPage)) {
+            await interaction.reply(fail('Indique un numéro de page valide.', eph) as never);
+            return;
+        }
+        await retryDiscordAcknowledgement(() => interaction.deferUpdate());
+        const filter: CardFilter = extra === 'owned' ? 'owned' : 'all';
+        const { container, files } = await cardCollectionView(
+            interaction.guild, targetId, name, self, requestedPage - 1, filter,
+        );
+        await interaction.editReply(v2Edit(container, { files }) as never);
         return;
     }
     if (!interaction.isButton()) return;
@@ -243,32 +452,73 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
     switch (action) {
         case 'refresh': {
             if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.', eph) as never); return; }
-            await interaction.deferUpdate();
-            const { container, files } = await profileView(interaction.client, interaction.guild, targetId, interaction.user.id);
+            await retryDiscordAcknowledgement(() => interaction.deferUpdate());
+            const { container, files } = await profileView(interaction.client, interaction.guild, targetId, interaction.user.id, true);
             await interaction.editReply(v2Edit(container, { files }) as never);
             return;
         }
         case 'quests': {
-            await interaction.deferReply({ flags: 64 });
+            await retryDiscordAcknowledgement(() => interaction.deferReply({ flags: 64 }));
             const { container, files } = await questsView(targetId, name, self);
             await interaction.editReply(v2(container, { files }) as never);
             return;
         }
         case 'refresh-quests': {
-            await interaction.deferUpdate();
+            await retryDiscordAcknowledgement(() => interaction.deferUpdate());
             const { container, files } = await questsView(targetId, name, self);
             await interaction.editReply(v2Edit(container, { files }) as never);
             return;
         }
-        case 'ach': await interaction.reply(v2(achievementsView(targetId, name, self), eph) as never); return;
+        case 'cards':
+        case 'ach': {
+            await retryDiscordAcknowledgement(() => interaction.deferReply({ flags: 64 }));
+            const { container, files } = await cardCollectionView(interaction.guild, targetId, name, self);
+            await interaction.editReply(v2(container, { files }) as never);
+            return;
+        }
+        case 'cards-page':
+        case 'cards-filter':
+        case 'cards-refresh': {
+            await retryDiscordAcknowledgement(() => interaction.deferUpdate());
+            const page = action === 'cards-filter' ? 0 : Math.max(0, Number.parseInt(extra ?? '0', 10) || 0);
+            const filter: CardFilter = extra2 === 'owned' ? 'owned' : 'all';
+            const { container, files } = await cardCollectionView(interaction.guild, targetId, name, self, page, filter, action === 'cards-refresh');
+            await interaction.editReply(v2Edit(container, { files }) as never);
+            return;
+        }
+        case 'cards-jump': {
+            const currentPage = Math.max(0, Number.parseInt(extra ?? '0', 10) || 0);
+            await retryDiscordAcknowledgement(() => interaction.showModal(
+                new ModalBuilder()
+                    .setCustomId(`${PREFIX}cards-page-modal:${targetId}:${extra2 === 'owned' ? 'owned' : 'all'}`)
+                    .setTitle('Aller à une page')
+                    .addComponents(
+                        new ActionRowBuilder<TextInputBuilder>().addComponents(
+                            new TextInputBuilder()
+                                .setCustomId('page')
+                                .setLabel('Numéro de page')
+                                .setStyle(TextInputStyle.Short)
+                                .setMinLength(1)
+                                .setMaxLength(16)
+                                .setValue(String(currentPage + 1))
+                                .setRequired(true),
+                        ),
+                    ),
+            ));
+            return;
+        }
+        case 'pick': {
+            await interaction.reply(fail('La collection a changé. Ouvre le bouton Cartes depuis le profil.', eph) as never);
+            return;
+        }
         case 'group': {
-            await interaction.deferReply({ flags: 64 });
+            await retryDiscordAcknowledgement(() => interaction.deferReply({ flags: 64 }));
             const { container, files } = await groupViewFor(interaction.client, targetId);
             await interaction.editReply(v2(container, { files }) as never);
             return;
         }
         case 'map': {
-            await interaction.deferReply({ flags: 64 });
+            await retryDiscordAcknowledgement(() => interaction.deferReply({ flags: 64 }));
             const png = await renderRankMap(getUser(interaction.user.id).rank_index);
             await interaction.editReply(v2(card({ title: '🗺️ Carte des rangs', image: 'rangs.png', imageAlt: 'Carte de tous les rangs, niveaux et conditions de passage', color: COLORS.main }), { files: [new AttachmentBuilder(png, { name: 'rangs.png' })] }) as never);
             return;
@@ -293,7 +543,7 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
                 await interaction.reply(fail(msg) as never);
                 return;
             }
-            await interaction.deferUpdate();
+            await retryDiscordAcknowledgement(() => interaction.deferUpdate());
             const { container, files } = await questsView(targetId, name, true, `🔁 Nouvelle quête : **${r.def.title}**`);
             await interaction.editReply(v2Edit(container, { files }) as never);
             return;
