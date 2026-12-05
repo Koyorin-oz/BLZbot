@@ -33,7 +33,13 @@ export function ensureQuests(userId: string): void {
             db.prepare('DELETE FROM quest_state WHERE user_id = ? AND rarity = ?').run(userId, rarity);
         }
         const pool = QUESTS_BY_RARITY(rarity).filter((d) => !done.has(d.key) && isEligible(d, level));
-        if (!pool.length) continue;
+        if (!pool.length) {
+            const achieved = QUESTS_BY_RARITY(rarity).find((d) =>
+                !done.has(d.key) && d.kind === 'reach_level' && !isEligible(d, level),
+            );
+            if (achieved) complete(userId, achieved);
+            continue;
+        }
         assign(userId, pickRandom(pool));
     }
 }

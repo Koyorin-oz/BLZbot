@@ -84,8 +84,8 @@ function fmtProgress(def: QuestDef, p: number): string {
 const rewardText = (def: QuestDef): string => (def.reward.starss ? money(def.reward.starss) : `${fmt(def.reward.xp ?? 0)} XP`);
 
 export async function questsView(targetId: string, name: string, canReroll: boolean, notice?: string) {
-    const stats = getQuestStats(targetId);
     const active = getActiveQuests(targetId);
+    const stats = getQuestStats(targetId);
     const rows: Array<ActionRowBuilder<ButtonBuilder>> = [];
     if (canReroll) {
         const list = RARITIES.filter((r) => active[r]);
