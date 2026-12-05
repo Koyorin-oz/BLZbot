@@ -272,8 +272,14 @@ export async function renderNoelQuests(d: NoelQuestsInput): Promise<Buffer> {
     const ctx = canvas.getContext('2d');
     await drawBackground(ctx, W, H, 'bg-noel-quests', ['#3a0f14', '#0f2a1d'], 0.4);
     text(ctx, 'TES QUÊTES DE NOËL', 50, 56, { size: 34, title: true });
-    await drawStar(ctx, W - 150, 42, 15, 'red');
-    text(ctx, `${fmt(d.red)} étoiles rouges`, W - 50, 50, { size: 22, bold: true, align: 'right' });
+    const redStarsLabel = `${fmt(d.red)} étoiles rouges`;
+    const redStarsRight = W - 50;
+    const redStarRadius = 15;
+    const redStarGap = 10;
+    ctx.font = FONT(22, true);
+    const redStarsLabelWidth = ctx.measureText(redStarsLabel).width;
+    await drawStar(ctx, redStarsRight - redStarsLabelWidth - redStarGap - redStarRadius * 1.1, 42, redStarRadius, 'red');
+    text(ctx, redStarsLabel, redStarsRight, 50, { size: 22, bold: true, align: 'right' });
 
     for (let i = 0; i < d.slots.length; i++) {
         const s = d.slots[i];
