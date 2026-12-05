@@ -774,13 +774,13 @@ test('Cartes Canvas : conserve la position et le total du catalogue avec le filt
     const drawnTexts: string[] = [];
     const prototype = canvas.CanvasRenderingContext2D.prototype;
     const originalFillText = prototype.fillText;
+    const christmasCard = catalogue.find((entry) => entry.definition.title.startsWith('🎄'))!;
     prototype.fillText = function (text, x, y, maxWidth) {
         drawnTexts.push(text);
         if (maxWidth === undefined) return originalFillText.call(this, text, x, y);
         return originalFillText.call(this, text, x, y, maxWidth);
     };
     try {
-        const christmasCard = catalogue.find((entry) => entry.definition.title.startsWith('🎄'))!;
         await cardsR.renderCardCollection([catalogue[24], christmasCard], catalogue);
     } finally {
         prototype.fillText = originalFillText;
@@ -789,6 +789,26 @@ test('Cartes Canvas : conserve la position et le total du catalogue avec le filt
     assert.ok(drawnTexts.includes('025/125'), 'le numéro de carte correspond à sa position réelle dans le catalogue');
     assert.ok(drawnTexts.some((text) => text.startsWith('N° 025')), 'le numéro affiché sur la carte utilise aussi sa position réelle');
     assert.ok(!drawnTexts.some((text) => text.includes('🎄')), 'les emojis des titres sont dessinés en image plutôt qu’en glyphe monochrome');
+
+    const profileR = require('../niveau/src/render/profile') as typeof import('../niveau/src/render/profile');
+    const profileTitleTexts: string[] = [];
+    prototype.fillText = function (text, x, y, maxWidth) {
+        profileTitleTexts.push(text);
+        if (maxWidth === undefined) return originalFillText.call(this, text, x, y);
+        return originalFillText.call(this, text, x, y, maxWidth);
+    };
+    try {
+        await profileR.renderProfile({
+            user: users.getUser('card-emoji-profile'),
+            displayName: 'Test',
+            avatarUrl: '',
+            group: null,
+            cards: [christmasCard],
+        });
+    } finally {
+        prototype.fillText = originalFillText;
+    }
+    assert.ok(!profileTitleTexts.some((text) => text.includes('🎄')), 'le titre de Noël du profil utilise aussi le Twemoji SVG');
 
     const oneCard = await canvas.loadImage(await cardsR.renderCardCollection([catalogue[0]], catalogue));
     const fullPage = await canvas.loadImage(await cardsR.renderCardCollection(catalogue.slice(0, cardsR.CARD_COLLECTION_PAGE_SIZE), catalogue));

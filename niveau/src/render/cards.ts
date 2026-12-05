@@ -62,7 +62,7 @@ function wrapCardText(ctx: CanvasRenderingContext2D, text: string, maxWidth: num
     return lines;
 }
 
-function drawTextWithEmojis(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, christmasTree: Image): void {
+export function drawCardTextWithEmojis(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, christmasTree: Image): void {
     const parts = text.split(/🎄\uFE0F?/u);
     if (parts.length === 1) {
         ctx.fillText(text, x, y);
@@ -717,9 +717,6 @@ function drawScene(ctx: CanvasRenderingContext2D, item: OwnedCard, x: number, y:
     ctx.fillStyle = s.hillDark;
     ctx.fill();
 
-    drawSparkle(ctx, x + 22, y + 48, 5, owned ? '#fff9d6' : '#eee9df');
-    drawSparkle(ctx, x + w - 24, y + 68, 4, owned ? '#fff9d6' : '#eee9df');
-
     // médaillon central
     const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, 46);
     glow.addColorStop(0, 'rgba(255,255,255,0.75)');
@@ -858,7 +855,7 @@ function drawCardAtBaseSize(ctx: CanvasRenderingContext2D, item: OwnedCard, x: n
     ctx.font = FONT(size, true);
     ctx.fillStyle = owned ? TEXT : '#6f6b63';
     ctx.textAlign = 'left';
-    drawTextWithEmojis(ctx, fitCardText(ctx, definition.title, maxTitleW), x + 12, y + 32, christmasTree);
+    drawCardTextWithEmojis(ctx, fitCardText(ctx, definition.title, maxTitleW), x + 12, y + 32, christmasTree);
 
     const frameX = x + 11, frameY = y + 43, frameW = w - 22, frameH = 102;
     roundRect(ctx, frameX, frameY, frameW, frameH, 8);
@@ -913,7 +910,7 @@ function drawCardAtBaseSize(ctx: CanvasRenderingContext2D, item: OwnedCard, x: n
     if (lines.length > 4) shown[3] = fitCardText(ctx, `${shown[3]}…`, maxLineW);
     const lh = 12.5;
     const startY = py + ph / 2 - ((shown.length - 1) * lh) / 2;
-    shown.forEach((line, i) => drawTextWithEmojis(ctx, line, x + w / 2, startY + i * lh, christmasTree));
+    shown.forEach((line, i) => drawCardTextWithEmojis(ctx, line, x + w / 2, startY + i * lh, christmasTree));
 
     const fy = y + h - 26;
     ctx.beginPath();
@@ -926,8 +923,14 @@ function drawCardAtBaseSize(ctx: CanvasRenderingContext2D, item: OwnedCard, x: n
     ctx.textAlign = 'left';
     ctx.fillStyle = owned ? '#4d3b2b' : '#77736b';
     ctx.fillText(`${num}/${String(total).padStart(3, '0')}`, x + 14, y + h - 16);
-    if (owned) drawIcon(ctx, rarityIcon, rarityIcon, x + w - 20, y + h - 16, 6.5, pal);
-    else drawLock(ctx, x + w - 20, y + h - 16, 6.5);
+    if (owned) {
+        ctx.beginPath();
+        ctx.arc(x + w - 20, y + h - 16, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = s.main;
+        ctx.fill();
+    } else {
+        drawLock(ctx, x + w - 20, y + h - 16, 6.5);
+    }
 
     ctx.restore();
 }

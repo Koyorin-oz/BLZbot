@@ -1,5 +1,5 @@
 // DESTINATION: niveau/src/render/profile.ts
-import { createCanvas } from 'canvas';
+import { createCanvas, loadImage } from 'canvas';
 import { RANKS, xpCostOfLevel } from '../config/ranks';
 import type { GroupInfo } from '../services/groups';
 import type { CardRarity } from '../services/cards/catalog';
@@ -8,9 +8,9 @@ import { effectiveStreak } from '../services/streak';
 import { isBlocked } from '../services/progression';
 import type { UserRow } from '../services/users';
 import { fmt } from '../utils/time';
-import { FONT, drawRankEmblem, ensureFonts, fitText, roundRect, wrapLines } from './common';
+import { assetPath, FONT, drawRankEmblem, ensureFonts, fitText, roundRect, wrapLines } from './common';
 import { drawBackground, drawIcon, fetchAvatar } from './theme';
-import { drawCardPreview } from './cards';
+import { drawCardPreview, drawCardTextWithEmojis } from './cards';
 
 const W = 1000, H = 560;
 
@@ -24,6 +24,9 @@ export interface ProfileInput {
 
 export async function renderProfile(p: ProfileInput): Promise<Buffer> {
     ensureFonts();
+    const christmasTree = p.cards.some((item) => item.definition.title.includes('🎄'))
+        ? await loadImage(assetPath('images', 'emoji', '1f384.svg'))
+        : null;
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');
     const rank = RANKS[p.user.rank_index];
@@ -159,7 +162,8 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
         if (titleLines.length > 2) titleLines[1] = fitText(ctx, `${titleLines[1]}…`, w - 12);
         const titleY = y + (titleLines.length === 1 ? 18 : 12);
         titleLines.slice(0, 2).forEach((line, row) => {
-            ctx.fillText(line, x + w / 2, titleY + row * 12);
+            if (christmasTree) drawCardTextWithEmojis(ctx, line, x + w / 2, titleY + row * 12, christmasTree);
+            else ctx.fillText(line, x + w / 2, titleY + row * 12);
         });
         drawCardPreview(ctx, selected, x + 15, y + 30, w - 30, h - 34);
     }
