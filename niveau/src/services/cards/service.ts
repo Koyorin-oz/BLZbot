@@ -9,6 +9,7 @@ interface CardStatsRow {
     eligible_voice_minutes: number;
     images: number;
     gifs: number;
+    reactions: number;
 }
 
 export interface OwnedCard {
@@ -40,6 +41,21 @@ export function trackEligibleVoiceMinute(userId: string): void {
     `).run(userId);
 }
 
+const insertCardReactionMessage = db.prepare('INSERT OR IGNORE INTO user_card_reaction_messages (user_id, message_id) VALUES (?, ?)');
+const incrementCardReactionCount = db.prepare(`
+    INSERT INTO user_card_stats (user_id, reactions)
+    VALUES (?, 1)
+    ON CONFLICT(user_id) DO UPDATE SET reactions = user_card_stats.reactions + 1
+`);
+const trackCardReactionTransaction = db.transaction((userId: string, messageId: string) => {
+    if (insertCardReactionMessage.run(userId, messageId).changes > 0) incrementCardReactionCount.run(userId);
+});
+
+export function trackCardReaction(userId: string, messageId: string): void {
+    getUser(userId);
+    trackCardReactionTransaction(userId, messageId);
+}
+
 export function recordStaffReply(userId: string, authorId: string, authorRoleIds: ReadonlySet<string>): void {
     const matches = CARD_CATALOG.filter((entry) => {
         const requirement = entry.requirement;
@@ -61,6 +77,7 @@ function isReached(requirement: CardRequirement, stats: {
     voiceMinutes: number;
     images: number;
     gifs: number;
+    reactions: number;
     xp: number;
     starss: number;
     rankIndex: number;
@@ -76,6 +93,7 @@ function isReached(requirement: CardRequirement, stats: {
         case 'voiceMinutes': return stats.voiceMinutes >= requirement.threshold;
         case 'images': return stats.images >= requirement.threshold;
         case 'gifs': return stats.gifs >= requirement.threshold;
+        case 'reactions': return stats.reactions >= requirement.threshold;
         case 'xp': return stats.xp >= requirement.threshold;
         case 'starss': return stats.starss >= requirement.threshold;
         case 'quest': return stats.completedQuestKeys.has(requirement.questKey);
@@ -112,7 +130,7 @@ export function getCardCollection(
     const quests = getQuestStats(userId);
     const user = getUser(userId);
     db.prepare('INSERT OR IGNORE INTO user_card_stats (user_id) VALUES (?)').run(userId);
-    const cardStats = db.prepare('SELECT eligible_voice_minutes, images, gifs FROM user_card_stats WHERE user_id = ?').get(userId) as CardStatsRow;
+    const cardStats = db.prepare('SELECT eligible_voice_minutes, images, gifs, reactions FROM user_card_stats WHERE user_id = ?').get(userId) as CardStatsRow;
     const unlockedCards = new Set((db.prepare('SELECT card_key FROM user_card_unlocks WHERE user_id = ?').all(userId) as Array<{ card_key: string }>).map((row) => row.card_key));
     const noelAchievements = new Set((db.prepare('SELECT quest_key FROM noel_achievements WHERE user_id = ?').all(userId) as Array<{ quest_key: string }>).map((row) => row.quest_key));
     const completedQuestKeys = new Set(getCompletedKeys(userId).map((row) => row.quest_key));
@@ -134,6 +152,7 @@ export function getCardCollection(
         voiceMinutes: cardStats.eligible_voice_minutes,
         images: cardStats.images,
         gifs: cardStats.gifs,
+        reactions: cardStats.reactions,
         xp: totalXpToReach(user.level) + user.xp + user.pending_xp,
         starss: user.starss,
         rankIndex: user.rank_index,

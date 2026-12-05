@@ -845,8 +845,7 @@ function drawCardAtBaseSize(ctx: CanvasRenderingContext2D, item: OwnedCard, x: n
     ctx.fillStyle = '#3b3a3d';
     ctx.fillText(s.label, tabX + 7, tabY + tabH / 2 + 0.5);
 
-    const badgeX = x + w - 22, badgeY = y + 25;
-    const maxTitleW = badgeX - 16 - (x + 12);
+    const maxTitleW = w - 24;
     let minSize = 20;
     let maxSize = 30;
     while (minSize < maxSize) {
@@ -860,19 +859,6 @@ function drawCardAtBaseSize(ctx: CanvasRenderingContext2D, item: OwnedCard, x: n
     ctx.fillStyle = owned ? TEXT : '#6f6b63';
     ctx.textAlign = 'left';
     drawTextWithEmojis(ctx, fitCardText(ctx, definition.title, maxTitleW), x + 12, y + 32, christmasTree);
-
-    ctx.beginPath();
-    ctx.arc(badgeX, badgeY, 13, 0, Math.PI * 2);
-    const bg = ctx.createRadialGradient(badgeX - 4, badgeY - 4, 2, badgeX, badgeY, 13);
-    bg.addColorStop(0, '#ffffff');
-    bg.addColorStop(1, mix(s.bodyBottom.startsWith('#') ? s.bodyBottom : '#dddddd', '#ffffff', 0.5));
-    ctx.fillStyle = bg;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = owned ? INK : '#77736b';
-    ctx.stroke();
-    if (owned) drawIcon(ctx, rarityIcon, rarityIcon, badgeX, badgeY + 0.5, 8, pal);
-    else drawLock(ctx, badgeX, badgeY, 8);
 
     const frameX = x + 11, frameY = y + 43, frameW = w - 22, frameH = 102;
     roundRect(ctx, frameX, frameY, frameW, frameH, 8);

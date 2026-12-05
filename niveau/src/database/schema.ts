@@ -92,7 +92,13 @@ CREATE TABLE IF NOT EXISTS user_card_stats (
     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     eligible_voice_minutes INTEGER NOT NULL DEFAULT 0,
     images INTEGER NOT NULL DEFAULT 0,
-    gifs INTEGER NOT NULL DEFAULT 0
+    gifs INTEGER NOT NULL DEFAULT 0,
+    reactions INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS user_card_reaction_messages (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    message_id TEXT NOT NULL,
+    PRIMARY KEY (user_id, message_id)
 );
 CREATE TABLE IF NOT EXISTS user_card_unlocks (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

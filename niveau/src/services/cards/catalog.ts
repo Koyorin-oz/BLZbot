@@ -5,7 +5,7 @@ import { QUESTS, RARITIES, RARITY_META, type Rarity } from '../quests/definition
 export type CardRarity = Exclude<Rarity, 'star'> | 'speciale';
 
 export type CardRequirement =
-    | { kind: 'messages' | 'voiceMinutes' | 'images' | 'gifs' | 'xp' | 'starss'; threshold: number }
+    | { kind: 'messages' | 'voiceMinutes' | 'images' | 'gifs' | 'reactions' | 'xp' | 'starss'; threshold: number }
     | { kind: 'quest'; questKey: string }
     | { kind: 'questRarity'; rarity: Rarity }
     | { kind: 'rank'; rankIndex: number }
@@ -157,6 +157,13 @@ export const CARD_CATALOG: CardDefinition[] = [
         [50, 'Boucle infinie', 'Partager 50 GIF.'],
         [100, 'Cinémathèque', 'Partager 100 GIF.'],
         [250, 'Maître de l’animation', 'Partager 250 GIF.'],
+    ]),
+    ...progressCards('reactions', [
+        [10, 'Premier réflexe', 'Réagir à 10 messages différents.'],
+        [50, 'Main expressive', 'Réagir à 50 messages différents.'],
+        [100, 'Réactif', 'Réagir à 100 messages différents.'],
+        [500, 'Roi des réactions', 'Réagir à 500 messages différents.'],
+        [1_000, 'Maître des réactions', 'Réagir à 1 000 messages différents.'],
     ]),
     ...progressCards('xp', [
         [1_000, 'Étincelle', 'Atteindre 1 000 XP de progression cumulée.'],

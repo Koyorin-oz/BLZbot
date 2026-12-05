@@ -6,7 +6,7 @@ import { grantStarss } from './economy';
 import { addTp, getGroupInfo, getGroupOfUser } from './groups';
 import { getMultipliers, grantXp } from './progression';
 import { handleQuestEvent } from './quests/service';
-import { recordStaffReply, trackCardMedia, trackEligibleVoiceMinute } from './cards/service';
+import { recordStaffReply, trackCardMedia, trackCardReaction, trackEligibleVoiceMinute } from './cards/service';
 import { recordStreakActivity } from './streak';
 import { notifyStreak } from './notify';
 import * as noel from './noel/service';
@@ -174,6 +174,7 @@ export async function handleMessage(message: Message, client: Client): Promise<v
 }
 
 export function handleReaction(userId: string, messageId: string, channelId: string): void {
+    trackCardReaction(userId, messageId);
     handleQuestEvent(userId, { t: 'reaction', messageId });
     if (env.channels.general && channelId === env.channels.general) noel.onGeneralReaction(messageId);
 }

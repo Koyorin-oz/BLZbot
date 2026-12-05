@@ -338,6 +338,12 @@ test('Cartes : progression, rôles dynamiques, réponses staff et succès Noël'
     users.setColumns(userId, { messages: 100, rank_index: 1, level: 5, starss: 10_000 });
     cards.trackCardMedia(userId, 10, 1);
     for (let i = 0; i < 60; i++) cards.trackEligibleVoiceMinute(userId);
+    for (let i = 0; i < 9; i++) cards.trackCardReaction(userId, `reaction-message-${i}`);
+    cards.trackCardReaction(userId, 'reaction-message-0');
+    let collection = cards.getCardCollection(userId);
+    assert.ok(!collection.cards.find((entry) => entry.definition.key === 'reactions:10')?.owned, 'plusieurs réactions sur un même message ne comptent qu’une fois');
+    cards.trackCardReaction(userId, 'reaction-message-9');
+    for (let i = 10; i < 1_000; i++) cards.trackCardReaction(userId, `reaction-message-${i}`);
 
     for (const quest of qdefs.QUESTS_BY_RARITY('commune')) {
         db.prepare('INSERT OR IGNORE INTO quest_done (user_id, quest_key, rarity, done_at) VALUES (?, ?, ?, ?)').run(userId, quest.key, quest.rarity, Date.now());
@@ -350,9 +356,9 @@ test('Cartes : progression, rôles dynamiques, réponses staff et succès Noël'
     const koyoRoleId = '1433460248789778524';
     const blzUserId = '845654783264030721';
     const koyoUserId = '1278372257483456603';
-    let collection = cards.getCardCollection(userId, new Set([boosterRoleId, blzRoleId, koyoRoleId]));
+    collection = cards.getCardCollection(userId, new Set([boosterRoleId, blzRoleId, koyoRoleId]));
     const owned = new Set(collection.cards.filter((entry) => entry.owned).map((entry) => entry.definition.key));
-    for (const key of ['messages:100', 'voiceMinutes:60', 'images:10', 'gifs:1', 'starss:10000', 'rank:bronze', 'quest:commune', 'role:booster', 'noel:msg50']) {
+    for (const key of ['messages:100', 'voiceMinutes:60', 'images:10', 'gifs:1', 'reactions:10', 'reactions:50', 'reactions:100', 'reactions:500', 'reactions:1000', 'starss:10000', 'rank:bronze', 'quest:commune', 'role:booster', 'noel:msg50']) {
         assert.ok(owned.has(key), `la carte ${key} doit être débloquée`);
     }
     assert.ok(!owned.has('reply:developpeur'));
@@ -390,8 +396,8 @@ test('Cartes : progression, rôles dynamiques, réponses staff et succès Noël'
     assert.ok(!collection.cards.find((entry) => entry.definition.key === 'starss:10000')?.owned);
     assert.deepEqual(collection.selected, ['messages:100']);
     assert.ok(owned.has('quest-task:c_salut'));
-    assert.equal(cardCatalog.CARD_CATALOG.length, 120);
-    assert.equal(new Set(cardCatalog.CARD_CATALOG.map((entry) => entry.key)).size, 120);
+    assert.equal(cardCatalog.CARD_CATALOG.length, 125);
+    assert.equal(new Set(cardCatalog.CARD_CATALOG.map((entry) => entry.key)).size, 125);
 });
 
 test('Cartes : images et GIF détectés sur les pièces jointes, liens directs et aperçus', () => {
@@ -574,7 +580,7 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
     assertV2(ui.v2(deck.container, { files: deck.files }), 'cartes');
     const deckJson = JSON.stringify(deck.container.toJSON());
     assert.ok(deckJson.includes('## Tes cartes'), 'le propriétaire voit un titre qui lui est adressé');
-    assert.ok(deckJson.includes('Page 1/15'), 'la page actuelle est indiquée par le bouton de navigation');
+    assert.ok(deckJson.includes('Page 1/16'), 'la page actuelle est indiquée par le bouton de navigation');
     assert.ok(deckJson.includes(`prof:cards-count:v1:all`), 'le nombre de cartes est présenté dans le second groupe de boutons');
     assert.ok(deckJson.includes('prof:cards-clear:v1'), 'le propriétaire dispose d’un bouton pour retirer toutes ses cartes');
     assert.ok(!deckJson.includes('Filtre : Toutes'), 'le footer de statistiques est supprimé');
@@ -687,7 +693,7 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
         deferUpdate: async () => undefined,
         editReply: async (payload: unknown) => { modalReply = payload; },
     } as never);
-    assert.ok(JSON.stringify(modalReply).includes('Page 15/15'), 'un numéro supérieur au maximum ouvre la dernière page');
+    assert.ok(JSON.stringify(modalReply).includes('Page 16/16'), 'un numéro supérieur au maximum ouvre la dernière page');
     await prof.handleComponent({
         customId: `prof:card-toggle:cards-minimal:${oneOwnedCardPage}:all:${encodeURIComponent('messages:100')}`,
         user: { id: 'cards-minimal' },
@@ -780,7 +786,7 @@ test('Cartes Canvas : conserve la position et le total du catalogue avec le filt
         prototype.fillText = originalFillText;
     }
 
-    assert.ok(drawnTexts.includes('025/120'), 'le numéro de carte correspond à sa position réelle dans le catalogue');
+    assert.ok(drawnTexts.includes('025/125'), 'le numéro de carte correspond à sa position réelle dans le catalogue');
     assert.ok(drawnTexts.some((text) => text.startsWith('N° 025')), 'le numéro affiché sur la carte utilise aussi sa position réelle');
     assert.ok(!drawnTexts.some((text) => text.includes('🎄')), 'les emojis des titres sont dessinés en image plutôt qu’en glyphe monochrome');
 

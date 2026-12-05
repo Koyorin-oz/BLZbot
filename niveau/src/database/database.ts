@@ -27,6 +27,18 @@ db.transaction(() => {
     db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(migrationKey, '1');
 })();
 
+db.transaction(() => {
+    const migrationKey = 'card_reactions_v1';
+    const applied = db.prepare('SELECT value FROM meta WHERE key = ?').get(migrationKey);
+    if (applied) return;
+
+    const cardStatsColumns = db.prepare('PRAGMA table_info(user_card_stats)').all() as Array<{ name: string }>;
+    if (!cardStatsColumns.some((column) => column.name === 'reactions')) {
+        db.exec('ALTER TABLE user_card_stats ADD COLUMN reactions INTEGER NOT NULL DEFAULT 0');
+    }
+    db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(migrationKey, '1');
+})();
+
 // `export =` : les modules JS conservés (salons privés, musique, compte à rebours)
 // font toujours `require('../database/database')` et récupèrent directement la base.
 export = db;
