@@ -576,20 +576,78 @@ test('Containers : profil, quêtes, succès, rang, boutique, groupe, Noël, Temp
     assert.ok(deckJson.includes('## Tes cartes'), 'le propriétaire voit un titre qui lui est adressé');
     assert.ok(deckJson.includes('Page 1/15'), 'la page actuelle est indiquée par le bouton de navigation');
     assert.ok(deckJson.includes(`prof:cards-count:v1:all`), 'le nombre de cartes est présenté dans le second groupe de boutons');
+    assert.ok(deckJson.includes('prof:cards-clear:v1'), 'le propriétaire dispose d’un bouton pour retirer toutes ses cartes');
     assert.ok(!deckJson.includes('Filtre : Toutes'), 'le footer de statistiques est supprimé');
     const anotherDeck = await prof.cardCollectionView(null, 'v1', 'Test', false);
-    assert.ok(JSON.stringify(anotherDeck.container.toJSON()).includes('## Cartes de Test'), 'un autre visiteur voit le nom du propriétaire');
+    const anotherDeckJson = JSON.stringify(anotherDeck.container.toJSON());
+    assert.ok(anotherDeckJson.includes('## Cartes de Test'), 'un autre visiteur voit le nom du propriétaire');
+    assert.ok(!anotherDeckJson.includes('prof:cards-clear:v1'), 'un autre visiteur ne peut pas retirer les cartes du propriétaire');
     const messageCardPage = Math.floor(cardCatalog.sortCards(cardCatalog.CARD_CATALOG)
         .findIndex((entry) => entry.key === 'messages:100') / cardsR.CARD_COLLECTION_PAGE_SIZE);
     const editableDeck = await prof.cardCollectionView(null, 'cards-test', 'Test', true, messageCardPage);
     const editableDeckJson = JSON.stringify(editableDeck.container.toJSON());
-    assert.ok(editableDeckJson.includes('card-pick:cards-test') || editableDeckJson.includes('card-toggle:cards-test'), 'le propriétaire peut sélectionner ses cartes récupérées');
+    assert.ok(editableDeckJson.includes('card-pick:cards-test'), 'le propriétaire peut sélectionner ses cartes récupérées');
+    assert.ok(!editableDeckJson.includes('card-toggle:cards-test'), 'la sélection n’utilise plus de boutons individuels');
     users.getUser('cards-minimal', 'cards-minimal');
     users.setColumns('cards-minimal', { messages: 100 });
     const oneOwnedCardPage = Math.floor(cardCatalog.sortCards(cardCatalog.CARD_CATALOG)
         .findIndex((entry) => entry.key === 'messages:100') / cardsR.CARD_COLLECTION_PAGE_SIZE);
     const oneOwnedCardDeck = await prof.cardCollectionView(null, 'cards-minimal', 'Test', true, oneOwnedCardPage);
-    assert.ok(JSON.stringify(oneOwnedCardDeck.container.toJSON()).includes('card-toggle:cards-minimal'), 'les pages de moins de 3 cartes récupérées gardent un sélecteur fonctionnel');
+    assert.ok(JSON.stringify(oneOwnedCardDeck.container.toJSON()).includes('card-pick:cards-minimal'), 'même une page avec une seule carte récupérée utilise le sélecteur');
+    const minimalOwnedKeys = new Set(cards.getCardCollection('cards-minimal', new Set()).cards
+        .filter((entry) => entry.owned)
+        .map((entry) => entry.definition.key));
+    const orderedMinimalKeys = cardCatalog.sortCards(cardCatalog.CARD_CATALOG).map((entry) => entry.key);
+    const emptyOwnedPage = Array.from(
+        { length: Math.ceil(orderedMinimalKeys.length / cardsR.CARD_COLLECTION_PAGE_SIZE) },
+        (_, page) => page,
+    ).find((page) => orderedMinimalKeys
+        .slice(page * cardsR.CARD_COLLECTION_PAGE_SIZE, (page + 1) * cardsR.CARD_COLLECTION_PAGE_SIZE)
+        .every((key) => !minimalOwnedKeys.has(key)));
+    assert.notEqual(emptyOwnedPage, undefined, 'il existe une page sans carte récupérée');
+    const emptyPageDeck = await prof.cardCollectionView(null, 'cards-minimal', 'Test', true, emptyOwnedPage);
+    const emptyPageDeckJson = JSON.stringify(emptyPageDeck.container.toJSON());
+    assert.ok(emptyPageDeckJson.includes('card-pick:cards-minimal'), 'le sélecteur reste affiché sur une page sans carte récupérée');
+    assert.ok(emptyPageDeckJson.includes('"label":"RANDOM","value":"RANDOM"'), 'une option factice permet de construire le sélecteur vide');
+    assert.ok(emptyPageDeckJson.includes('"placeholder":"Aucune carte sur cette page"'), 'le sélecteur vide explique pourquoi il est désactivé');
+    assert.ok(emptyPageDeckJson.includes('"disabled":true'), 'le sélecteur vide est désactivé');
+
+    const stableOwnedKeys = new Set(cards.getCardCollection('cards-test', new Set()).cards
+        .filter((entry) => entry.owned && !['role', 'account', 'directReply', 'staffReply'].includes(entry.definition.requirement.kind))
+        .map((entry) => entry.definition.key));
+    const orderedCardKeys = cardCatalog.sortCards(cardCatalog.CARD_CATALOG).map((entry) => entry.key);
+    const cardPages = Array.from(
+        { length: Math.ceil(orderedCardKeys.length / cardsR.CARD_COLLECTION_PAGE_SIZE) },
+        (_, page) => orderedCardKeys.slice(page * cardsR.CARD_COLLECTION_PAGE_SIZE, (page + 1) * cardsR.CARD_COLLECTION_PAGE_SIZE),
+    );
+    const constrainedPage = cardPages.findIndex((pageKeys, page) =>
+        pageKeys.filter((key) => stableOwnedKeys.has(key)).length >= 2
+        && cardPages.some((otherPage, otherIndex) => otherIndex !== page && otherPage.some((key) => stableOwnedKeys.has(key))),
+    );
+    assert.notEqual(constrainedPage, -1, 'les cartes de progression couvrent une page avec au moins deux cartes et une autre page');
+    const constrainedPageKeys = cardPages[constrainedPage].filter((key) => stableOwnedKeys.has(key));
+    const outsidePageKey = cardPages
+        .filter((_, page) => page !== constrainedPage)
+        .flat()
+        .find((key) => stableOwnedKeys.has(key))!;
+    cards.setSelectedCards('cards-test', [constrainedPageKeys[0], outsidePageKey]);
+    const limitedDeck = await prof.cardCollectionView(null, 'cards-test', 'Test', true, constrainedPage);
+    const limitedDeckJson = JSON.stringify(limitedDeck.container.toJSON());
+    assert.ok(limitedDeckJson.includes('"max_values":2'), 'une carte équipée sur une autre page libère deux choix sur la page courante');
+    assert.ok(limitedDeckJson.includes(`prof:cards-clear:cards-test:${constrainedPage}:all`), 'le bouton de retrait global est présent dans le deck');
+    await prof.handleComponent({
+        customId: `prof:cards-clear:cards-test:${constrainedPage}:all`,
+        user: { id: 'cards-test' },
+        guild: null,
+        client: { users: { cache: new Map() } },
+        isButton: () => true,
+        isStringSelectMenu: () => false,
+        isModalSubmit: () => false,
+        deferUpdate: async () => undefined,
+        editReply: async () => undefined,
+    } as never);
+    assert.deepEqual(cards.getCardCollection('cards-test').selected, [], 'le bouton retire toutes les cartes équipées');
+
     let memberFetchCount = 0;
     const cachedMember = { roles: { cache: new Map() } };
     const cachedGuild = {

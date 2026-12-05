@@ -222,30 +222,29 @@ export async function cardCollectionView(
     const remainingSlots = Math.max(0, 3 - selectedOutsidePage);
     const rows: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>> = [];
 
-    if (editable && pageOwned.length && remainingSlots > 0) {
-        if (pageOwned.length < 3) {
-            rows.push(row(...pageOwned.map((entry) => {
-                const selected = collection.selected.includes(entry.definition.key);
-                return new ButtonBuilder()
-                    .setCustomId(`${PREFIX}card-toggle:${targetId}:${currentPage}:${filter}:${encodeURIComponent(entry.definition.key)}`)
-                    .setLabel(`${selected ? '✓ ' : '+ '}${entry.definition.title}`.slice(0, 80))
-                    .setStyle(selected ? ButtonStyle.Success : ButtonStyle.Secondary)
-                    .setDisabled(!selected && collection.selected.length >= 3);
-            })));
+    const pageSelectionLimit = Math.min(pageOwned.length, remainingSlots);
+    if (editable) {
+        const cardPicker = new StringSelectMenuBuilder()
+            .setCustomId(`${PREFIX}card-pick:${targetId}:${currentPage}:${filter}`);
+        if (pageSelectionLimit > 0) {
+            cardPicker
+                .setPlaceholder(`Choisis jusqu’à ${pageSelectionLimit} carte${pageSelectionLimit > 1 ? 's' : ''} sur cette page`)
+                .setMinValues(0)
+                .setMaxValues(pageSelectionLimit)
+                .addOptions(pageOwned.map((entry) => ({
+                    label: entry.definition.title.slice(0, 100),
+                    value: entry.definition.key,
+                    default: collection.selected.includes(entry.definition.key),
+                })));
         } else {
-            rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-                new StringSelectMenuBuilder()
-                    .setCustomId(`${PREFIX}card-pick:${targetId}:${currentPage}:${filter}`)
-                    .setPlaceholder('Choisis jusqu’à 3 cartes à afficher sur ton profil')
-                    .setMinValues(0)
-                    .setMaxValues(Math.min(3, remainingSlots))
-                    .addOptions(pageOwned.map((entry) => ({
-                        label: entry.definition.title.slice(0, 100),
-                        value: entry.definition.key,
-                        default: collection.selected.includes(entry.definition.key),
-                    }))),
-            ));
+            cardPicker
+                .setPlaceholder(pageOwned.length ? 'Aucune place disponible' : 'Aucune carte sur cette page')
+                .setMinValues(1)
+                .setMaxValues(1)
+                .addOptions({ label: 'RANDOM', value: 'RANDOM' })
+                .setDisabled(true);
         }
+        rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(cardPicker));
     }
 
     rows.push(row(
@@ -269,7 +268,7 @@ export async function cardCollectionView(
             .setEmoji('🔄')
             .setStyle(ButtonStyle.Secondary),
     ));
-    rows.push(row(
+    const summaryButtons = [
         new ButtonBuilder()
             .setCustomId(`${PREFIX}cards-count:${targetId}:${filter}`)
             .setLabel(`${ownedCount}/${collection.cards.length} cartes`)
@@ -279,7 +278,18 @@ export async function cardCollectionView(
             .setCustomId(`${PREFIX}cards-jump:${targetId}:${currentPage}:${filter}`)
             .setLabel(`Page ${currentPage + 1}/${pageCount}`)
             .setStyle(ButtonStyle.Secondary),
-    ));
+    ];
+    const clearButtonTitle = collection.selected.length === 0 ? 'Aucune carte sélectionnée' : `Retirer ${collection.selected.length} carte${collection.selected.length > 1 ? 's' : ''} sélectionnée${collection.selected.length > 1 ? 's' : ''}`;
+    if (editable) {
+        summaryButtons.push(
+            new ButtonBuilder()
+                .setCustomId(`${PREFIX}cards-clear:${targetId}:${currentPage}:${filter}`)
+                .setLabel(clearButtonTitle)
+                .setStyle(collection.selected.length === 0 ? ButtonStyle.Secondary : ButtonStyle.Danger)
+                .setDisabled(collection.selected.length === 0),
+        );
+    }
+    rows.push(row(...summaryButtons));
 
     let description = editable ? (filter === 'owned' ? 'Toutes tes cartes récupérées' : 'Toutes tes cartes du catalogue') : (filter === 'owned' ? `Toutes les cartes récupérées de ${name}` : `Toutes les cartes du catalogue de ${name}`);
     if (editable && remainingSlots === 0) description += '\n\nTes 3 emplacements sont utilisés sur d’autres pages. Retire-en une pour en choisir une ici.';
@@ -474,6 +484,16 @@ export async function handleComponent(interaction: ButtonInteraction | StringSel
             await retryDiscordAcknowledgement(() => interaction.deferReply({ flags: 64 }));
             const { container, files } = await cardCollectionView(interaction.guild, targetId, name, self);
             await interaction.editReply(v2(container, { files }) as never);
+            return;
+        }
+        case 'cards-clear': {
+            if (!self) { await interaction.reply(fail('Ce menu ne t’appartient pas.', eph) as never); return; }
+            await retryDiscordAcknowledgement(() => interaction.deferUpdate());
+            setSelectedCards(targetId, []);
+            const page = Math.max(0, Number.parseInt(extra ?? '0', 10) || 0);
+            const filter: CardFilter = extra2 === 'owned' ? 'owned' : 'all';
+            const { container, files } = await cardCollectionView(interaction.guild, targetId, name, true, page, filter);
+            await interaction.editReply(v2Edit(container, { files }) as never);
             return;
         }
         case 'cards-page':
