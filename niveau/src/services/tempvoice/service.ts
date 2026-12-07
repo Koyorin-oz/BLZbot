@@ -186,7 +186,6 @@ export async function handleVoiceStateUpdate(client: Client, oldState: VoiceStat
         if (room && channel?.isVoiceBased()) {
             const humans = humansIn(channel);
             if (!humans.length) await deleteRoom(channel, 'Salon temporaire vide');
-            else if (room.owner_id === member.id) await transferOwnership(channel, humans[0].id);
         }
     }
 }
