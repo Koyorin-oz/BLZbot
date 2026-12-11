@@ -149,6 +149,11 @@ client.once('clientReady', async () => {
     // ⭐ NOUVEAU - Initialiser le Scheduler pour les votes automatiques et refresh des chances
     scheduler = new Scheduler(client, voteManager, dbManager);
 
+    // ⭐ BLZ Staff Portal : rôles d'équipe gérés par le bot, stats, containers de sanctions, synchro avec le site (Cloudflare)
+    require('./src/modules/staffPortal')
+        .init(client, { dbManager })
+        .catch((error) => console.error('[StaffPortal] Initialisation impossible :', error));
+
     // Programmation des tâches planifiées (anciennes)
     schedule.scheduleJob('0 * * * *', () => checkModoTestPeriod());
     schedule.scheduleJob('*/10 * * * *', () => checkVotesPeriod());

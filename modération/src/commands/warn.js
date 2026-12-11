@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const CONFIG = require('../config.js');
+const staffPortal = require('../modules/staffPortal');
 const { getModeratorTitleWithArticle } = require('../utils/helpers');
 const { denyUnlessCanMod } = require('../utils/mod-access');
 const { deferEphemeral } = require('../utils/interaction-ack');
@@ -85,23 +86,35 @@ module.exports = {
                     return interaction.editReply({ content: '❌ Erreur lors de l\'ajout du warn.' });
                 }
 
-                const canalLog = interaction.guild.channels.cache.get(CONFIG.STAFF_WARN_CHANNEL_ID);
-                if (canalLog?.isTextBased()) {
-                    const moderatorTitleWithArticle = getModeratorTitleWithArticle(modérateur);
-                    dbSanctions.all(
-                        'SELECT id FROM sanctions WHERE userId = ? AND type = \'Warn\' AND active = 1 AND (expires_at IS NULL OR expires_at > ?)',
-                        [membreCible.id, Date.now()],
-                        async (countErr, rows) => {
-                            const warnCount = !countErr && rows ? rows.length : 1;
-                            const warnText = warnCount > 1 ? 'warns' : 'warn';
-                            await canalLog
-                                .send(
-                                    `# ${membreCible.user.tag} (${membreCible.id}) a été warn pour « ${finalReason} » par ${moderatorTitleWithArticle} <@${modérateur.id}>\n-# Il est à ${warnCount} ${warnText}`,
-                                )
-                                .catch(() => {});
-                        },
+                const warnSanctionId = this.lastID;
+                const botUser = interaction.client.user;
+                const publishAuto = (type, reason, durationLabel, expiresAt) =>
+                    dbSanctions.get(
+                        'SELECT id FROM sanctions WHERE userId = ? AND type = ? ORDER BY id DESC LIMIT 1',
+                        [membreCible.id, type],
+                        (e, row) => row && staffPortal.sanctions.publish({
+                            guild: interaction.guild, sanctionId: row.id, type, targetUser: membreCible.user,
+                            moderatorUser: botUser, reason, durationLabel, expiresAt,
+                        }).catch(() => {}),
                     );
-                }
+                dbSanctions.all(
+                    'SELECT id FROM sanctions WHERE userId = ? AND type = \'Warn\' AND active = 1 AND (expires_at IS NULL OR expires_at > ?)',
+                    [membreCible.id, Date.now()],
+                    async (countErr, rows) => {
+                        const warnCount = !countErr && rows ? rows.length : 1;
+                        const warnText = warnCount > 1 ? 'warns' : 'warn';
+                        await staffPortal.sanctions.publish({
+                            guild: interaction.guild,
+                            sanctionId: warnSanctionId,
+                            type: 'Warn',
+                            targetUser: membreCible.user,
+                            moderatorUser: modérateur.user,
+                            reason: finalReason,
+                            expiresAt: new Date(expires_at),
+                            note: `Il est à ${warnCount} ${warnText}`,
+                        }).catch((e) => console.error('[warn] publish:', e.message));
+                    },
+                );
 
                 dbSanctions.all(
                     'SELECT id FROM sanctions WHERE userId = ? AND type = \'Warn\' AND active = 1 AND (expires_at IS NULL OR expires_at > ?)',
@@ -114,6 +127,7 @@ module.exports = {
                                 dbSanctions.run(
                                     'INSERT INTO sanctions (userId, type, reason, moderatorId, date) VALUES (?, ?, ?, ?, ?)',
                                     [membreCible.id, 'Ban', '4ème avertissement.', interaction.client.user.id, Date.now()],
+                                    () => publishAuto('Ban', '4ème avertissement.', null, null),
                                 );
                             } catch (e) {
                                 console.error('warn auto-ban:', e?.message || e);
@@ -132,6 +146,7 @@ module.exports = {
                                         '1 semaine',
                                         Date.now(),
                                     ],
+                                    () => publishAuto('Time Out', '3ème avertissement.', '1 semaine', new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)),
                                 );
                             } catch (e) {
                                 console.error('warn auto-timeout:', e?.message || e);

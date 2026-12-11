@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const CONFIG = require('../config.js');
+const staffPortal = require('../modules/staffPortal');
 const { denyUnlessCanMod } = require('../utils/mod-access');
 
 module.exports = {
@@ -23,6 +24,9 @@ module.exports = {
         if (denied) {
             return interaction.reply({ ...denied, ephemeral: true });
         }
+
+        const gateDenied = await staffPortal.gate.denyUnlessConnected(interaction);
+        if (gateDenied) return interaction.reply(gateDenied);
 
         const modérateur = interaction.member;
         const utilisateur = interaction.options.getUser('utilisateur');

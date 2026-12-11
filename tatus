@@ -1,0 +1,15 @@
+[33mab293cd4[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m HEAD@{Thu Dec 10 20:13:26 2026}: reset: moving to FETCH_HEAD
+[33mab293cd4[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m HEAD@{Mon Dec 7 21:34:43 2026}: commit: feat: supprimer le transfert de propriété si le salon est vide dans la mise à jour de l'état vocal
+[33m5367d412[m HEAD@{Sun Dec 6 00:46:46 2026}: commit: feat: refactor la gestion du texte des cartes avec des emojis et améliorer le rendu dans le profil
+[33m18a987d0[m HEAD@{Sun Dec 6 00:28:17 2026}: commit: feat: ajouter la gestion des réactions aux cartes et mettre à jour les statistiques des utilisateurs
+[33m22f86612[m HEAD@{Sat Dec 5 22:57:05 2026}: commit: feat: ajouter un aperçu de carte dans la vue de profil et améliorer la gestion des cartes
+[33m3924aa31[m HEAD@{Sat Dec 5 22:40:24 2026}: commit: feat: améliorer la gestion de la sélection de cartes dans cardCollectionView et ajouter un bouton pour retirer toutes les cartes
+[33m4d6713e9[m HEAD@{Sat Dec 5 22:28:11 2026}: commit: feat: améliorer le texte de la description de l'embed pour une précision + ajouter le name de la personne si différente
+[33m9636fc35[m HEAD@{Sat Dec 5 22:20:03 2026}: commit: fix: corriger l'aperçu de l'étoile rouge dans le /noel quetes
+[33m462064d6[m HEAD@{Sat Dec 5 22:18:20 2026}: commit: feat: add card catalog and service for managing user cards and achievements
+[33m57365726[m HEAD@{Sat Dec 5 18:12:06 2026}: commit: feat: ajouter la gestion des quêtes atteintes dans la fonction ensureQuests
+[33m7120aa5c[m HEAD@{Fri Dec 4 23:34:39 2026}: commit: feat: ajouter une réponse éphémère pour les menus non autorisés dans handleComponent
+[33m3e302429[m HEAD@{Fri Dec 4 22:48:06 2026}: commit: feat: ajouter une vérification pour empêcher l'accès à un menu non autorisé dans la fonction handleComponent
+[33m26770c88[m HEAD@{Wed Dec 2 23:22:06 2026}: commit: feat: mettre à jour le libellé du bouton d'achat dans la vue de rang pour refléter le solde de starss restant
+[33m7cd572ff[m HEAD@{Wed Dec 2 23:20:22 2026}: commit: feat: mettre à jour le libellé du bouton d'achat dans la vue de rang pour afficher le solde de starss restant
+[33m5c1ce12a[m HEAD@{Wed Dec 2 23:02:13 2026}: commit: feat: ajouter des boutons de rafraîchissement pour les vues de profil et de quêtes de Noël

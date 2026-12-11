@@ -53,3 +53,6 @@ votes.json
 niveau/data/insider-users.json
 # Aperçus générés par npm run assets:preview
 preview/
+# SQLite WAL (Staff Portal)
+*.db-shm
+*.db-wal

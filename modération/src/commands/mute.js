@@ -3,6 +3,7 @@ const { parseDuration, msToReadableTime, getModeratorTitleWithArticle } = requir
 const { deferEphemeral } = require('../utils/interaction-ack');
 const { denyUnlessCanMod } = require('../utils/mod-access');
 const CONFIG = require('../config.js');
+const staffPortal = require('../modules/staffPortal');
 const { RAW_RULES, getRuleByIndex, getAutocompleteChoices } = require('../utils/raw-rules');
 const {
     buildPostSanctionDmEmbed,
@@ -62,6 +63,13 @@ module.exports = {
                 return interaction.reply(denied);
             }
             return interaction.editReply({ content: denied.content });
+        }
+
+        const gateDenied = await staffPortal.gate.denyUnlessConnected(interaction);
+        if (gateDenied) {
+            return interaction.deferred || interaction.replied
+                ? interaction.editReply({ content: gateDenied.content })
+                : interaction.reply(gateDenied);
         }
 
         if (!(await deferEphemeral(interaction))) return;
@@ -197,80 +205,39 @@ module.exports = {
                         const expires_at = Date.now() + 60 * 24 * 60 * 60 * 1000;
                         dbSanctions.run(
                             'INSERT INTO sanctions (userId, type, reason, moderatorId, date, expires_at, rule_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-                            [membreCible.id, 'Warn', regle, modérateur.id, Date.now(), expires_at, null]
+                            [membreCible.id, 'Warn', regle, modérateur.id, Date.now(), expires_at, null],
+                            function (warnErr) {
+                                // Le warn associé est enregistré au portail sans second container.
+                                if (!warnErr) staffPortal.sanctions.resync(this.lastID).catch(() => {});
+                            }
                         );
                     }
 
-                    // Log dans le salon
-                    const canalLog = interaction.guild.channels.cache.get(CONFIG.STAFF_WARN_CHANNEL_ID);
-                    if (canalLog && canalLog.isTextBased()) {
-                        // Obtenir le titre du modérateur avec l'article approprié
-                        const moderatorTitleWithArticle = getModeratorTitleWithArticle(modérateur);
-
-                        const action = shouldWarn ? 'a été mute et warn' : 'a été mute';
-                        let messageLog = `# ${membreCible.user.tag} (${membreCible.id}) ${action} pendant ${duréeTexte}${addedTime} pour la raison "${finalReason}" par ${moderatorTitleWithArticle} <@${modérateur.id}>`;
-
-                        // Si warn activé, compter le nombre total de warns
-                        if (shouldWarn) {
+                    // Container stylisé + fil de preuves + synchronisation du portail
+                    let note = addedTime ? addedTime.replace(/^ \(|\)$/g, '') : null;
+                    if (shouldWarn) {
+                        const warnCount = await new Promise((resolve) => {
                             dbSanctions.all(
                                 'SELECT id FROM sanctions WHERE userId = ? AND type = \'Warn\' AND active = 1 AND (expires_at IS NULL OR expires_at > ?)',
                                 [membreCible.id, Date.now()],
-                                async (err, rows) => {
-                                    if (!err && rows) {
-                                        const warnCount = rows.length;
-                                        const warnText = warnCount > 1 ? 'warns' : 'warn';
-                                        messageLog += `\n-# Il est à ${warnCount} ${warnText}`;
-                                    }
-
-                                    // Envoyer le message et sauvegarder son ID
-                                    let sentMessage;
-                                    if (preuve && preuve.contentType && preuve.contentType.startsWith('image/')) {
-                                        const fileName = spoiler ? `SPOILER_${preuve.name}` : preuve.name;
-                                        sentMessage = await canalLog.send({
-                                            content: messageLog,
-                                            files: [{ attachment: preuve.url, name: fileName }]
-                                        });
-                                    } else {
-                                        if (preuve) {
-                                            messageLog += '\n⚠️ Preuve non acceptée (seules les captures d\'écran sont autorisées).';
-                                        }
-                                        sentMessage = await canalLog.send({ content: messageLog });
-                                    }
-
-                                    // Mettre à jour la sanction avec l'ID du message de log
-                                    if (sentMessage) {
-                                        dbSanctions.run(
-                                            'UPDATE sanctions SET log_message_id = ?, log_channel_id = ? WHERE id = ?',
-                                            [sentMessage.id, sentMessage.channel.id, sanctionId]
-                                        );
-                                    }
-                                }
+                                (countErr, rows) => resolve(!countErr && rows ? rows.length : null),
                             );
-                        } else {
-                            // Pas de warn, envoyer directement et sauvegarder l'ID
-                            let sentMessage;
-                            if (preuve && preuve.contentType && preuve.contentType.startsWith('image/')) {
-                                const fileName = spoiler ? `SPOILER_${preuve.name}` : preuve.name;
-                                sentMessage = await canalLog.send({
-                                    content: messageLog,
-                                    files: [{ attachment: preuve.url, name: fileName }]
-                                });
-                            } else {
-                                if (preuve) {
-                                    messageLog += '\n⚠️ Preuve non acceptée (seules les captures d\'écran sont autorisées).';
-                                }
-                                sentMessage = await canalLog.send({ content: messageLog });
-                            }
-
-                            // Mettre à jour la sanction avec l'ID du message de log
-                            if (sentMessage) {
-                                dbSanctions.run(
-                                    'UPDATE sanctions SET log_message_id = ?, log_channel_id = ? WHERE id = ?',
-                                    [sentMessage.id, sentMessage.channel.id, sanctionId]
-                                );
-                            }
-                        }
+                        });
+                        if (warnCount) note = [note, `Il est à ${warnCount} warn${warnCount > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
                     }
+                    await staffPortal.sanctions.publish({
+                        guild: interaction.guild,
+                        sanctionId,
+                        type: 'Time Out',
+                        targetUser: membreCible.user,
+                        moderatorUser: modérateur.user,
+                        reason: finalReason,
+                        durationLabel: duréeTexte,
+                        expiresAt: new Date(Date.now() + finalDurationMs),
+                        proof: preuve,
+                        spoiler,
+                        note: shouldWarn ? `Mute + warn${note ? ' · ' + note : ''}` : note,
+                    }).catch((e) => console.error('[mute] publish:', e.message));
                 }
             );
 

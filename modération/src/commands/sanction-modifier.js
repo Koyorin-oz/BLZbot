@@ -3,6 +3,7 @@ const CONFIG = require('../config.js');
 const { getModeratorTitleWithArticle } = require('../utils/helpers.js');
 const { resolveModerationSanctionLogChannelId } = require('../utils/log-channel-resolve');
 const { denyUnlessCanMod } = require('../utils/mod-access');
+const staffPortal = require('../modules/staffPortal');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -125,6 +126,9 @@ module.exports = {
                             });
                         }
 
+                        // Met à jour la raison côté portail
+                        staffPortal.sanctions.resync(sanctionId).catch(() => {});
+
                         // Envoyer un message de confirmation
                         await interaction.reply({
                             content: `✅ La sanction #${sanctionId} a été modifiée avec succès.`,
@@ -142,7 +146,8 @@ module.exports = {
                                 const logChannel = await interaction.guild.channels.fetch(sanction.log_channel_id);
                                 if (logChannel && logChannel.isTextBased()) {
                                     const logMessage = await logChannel.messages.fetch(sanction.log_message_id).catch(() => null);
-                                    if (logMessage) {
+                                    // Les containers (Components V2) ne s'éditent pas en texte : message de modification à la place.
+                                    if (logMessage && !logMessage.flags.has(32768)) {
                                         // Éditer le message original
                                         // On remplace l'ancienne raison en échappant les caractères spéciaux pour la regex
                                         const escapedOldReason = ancienneRaison.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

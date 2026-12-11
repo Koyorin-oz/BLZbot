@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const { denyUnlessCanMod } = require('../utils/mod-access');
+const staffPortal = require('../modules/staffPortal');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -35,6 +36,8 @@ module.exports = {
                         flags: 64,
                     });
                 }
+                // Le portail conserve la sanction (marquée « supprimée sur Discord »).
+                staffPortal.sanctions.markDeleted(warnId, 'command');
                 interaction.reply({
                     content: `✅ Warn #${warnId} supprimé.`,
                     flags: 64,

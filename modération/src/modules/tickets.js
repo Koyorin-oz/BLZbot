@@ -3,6 +3,17 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { EventEmitter } = require('events');
+
+// Événements consommés par le BLZ Staff Portal (statistiques de tickets).
+const events = new EventEmitter();
+const snapshot = (ticketId, entry) => ({
+    ticketId,
+    ownerId: entry.owner,
+    ticketType: entry.ticketType || null,
+    createdAt: Date.parse(entry.createdAt) || Date.now(),
+    closedAt: entry.closedAt ? Date.parse(entry.closedAt) : Date.now(),
+});
 
 const DATA_FILE = path.join(__dirname, '../../ticketsData.json');
 
@@ -103,6 +114,7 @@ function createTicket(userId, channelId, opts = {}) {
 
     ticketsData.cooldowns[userId] = Date.now();
     saveData();
+    events.emit('created', snapshot(ticketId, entry));
 
     return ticketId;
 }
@@ -119,6 +131,7 @@ function updateTicketStatus(ticketId, status) {
             ticketsData.mapping[ticketId].closedAt = new Date().toISOString();
         }
         saveData();
+        if (status === 'closed') events.emit('closed', snapshot(ticketId, ticketsData.mapping[ticketId]));
     }
 }
 
@@ -202,6 +215,7 @@ function deleteTicket(ticketId) {
         ticketsData.mapping[ticketId].status = 'deleted';
         ticketsData.mapping[ticketId].deletedAt = new Date().toISOString();
         saveData();
+        events.emit('closed', snapshot(ticketId, { ...ticketsData.mapping[ticketId], closedAt: ticketsData.mapping[ticketId].closedAt || ticketsData.mapping[ticketId].deletedAt }));
     }
 }
 
@@ -219,7 +233,24 @@ function getStats() {
     };
 }
 
+/** Ticket ouvert dont le salon (public ou staff) correspond à cet ID. */
+function findOpenTicketByAnyChannelId(channelId) {
+    for (const [ticketId, t] of Object.entries(ticketsData.mapping)) {
+        if (t.status === 'open' && (t.channelId === channelId || t.supportChannelId === channelId)) {
+            return { ticketId, ...t };
+        }
+    }
+    return null;
+}
+
+function getAllTickets() {
+    return Object.entries(ticketsData.mapping).map(([ticketId, t]) => ({ ticketId, ...t }));
+}
+
 module.exports = {
+    events,
+    findOpenTicketByAnyChannelId,
+    getAllTickets,
     canCreateTicket,
     createTicket,
     updateTicketStatus,

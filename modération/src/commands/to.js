@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const CONFIG = require('../config.js');
+const staffPortal = require('../modules/staffPortal');
 const { parseDuration, msToReadableTime, getModeratorTitleWithArticle } = require('../utils/helpers');
 const { denyUnlessCanMod } = require('../utils/mod-access');
 const { deferEphemeral } = require('../utils/interaction-ack');
@@ -27,6 +28,13 @@ module.exports = {
         const denied = denyUnlessCanMod(interaction, PermissionFlagsBits.ModerateMembers);
         if (denied) return interaction.reply(denied);
         if (!(await deferEphemeral(interaction))) return;
+
+        const gateDenied = await staffPortal.gate.denyUnlessConnected(interaction);
+        if (gateDenied) {
+            return interaction.deferred || interaction.replied
+                ? interaction.editReply({ content: gateDenied.content })
+                : interaction.reply(gateDenied);
+        }
 
         const utilisateur = interaction.options.getUser('utilisateur');
         const temps = interaction.options.getString('temps');
@@ -72,26 +80,18 @@ module.exports = {
                     if (err) console.error('to sanction insert:', err);
                     const sanctionId = this?.lastID;
 
-                    const canalLog = interaction.guild.channels.cache.get(CONFIG.STAFF_WARN_CHANNEL_ID);
-                    if (canalLog?.isTextBased()) {
-                        const moderatorTitleWithArticle = getModeratorTitleWithArticle(modérateur);
-                        let messageLog = `# ${membreCible.user.tag} (${membreCible.id}) a été time out pendant ${duréeTexte} pour « ${raison} » par ${moderatorTitleWithArticle} <@${modérateur.id}>`;
-                        let sentMessage;
-                        if (preuve?.contentType?.startsWith('image/')) {
-                            sentMessage = await canalLog.send({
-                                content: messageLog,
-                                files: [{ attachment: preuve.url, name: preuve.name }],
-                            });
-                        } else {
-                            if (preuve) messageLog += '\n⚠️ Preuve non acceptée (captures d\'écran uniquement).';
-                            sentMessage = await canalLog.send({ content: messageLog });
-                        }
-                        if (sentMessage && sanctionId) {
-                            dbSanctions.run(
-                                'UPDATE sanctions SET log_message_id = ?, log_channel_id = ? WHERE id = ?',
-                                [sentMessage.id, sentMessage.channel.id, sanctionId],
-                            );
-                        }
+                    if (sanctionId) {
+                        await staffPortal.sanctions.publish({
+                            guild: interaction.guild,
+                            sanctionId,
+                            type: 'Time Out',
+                            targetUser: membreCible.user,
+                            moderatorUser: modérateur.user,
+                            reason: raison,
+                            durationLabel: duréeTexte,
+                            expiresAt: new Date(Date.now() + duréeMs),
+                            proof: preuve,
+                        }).catch((e) => console.error('[to] publish:', e.message));
                     }
                 },
             );

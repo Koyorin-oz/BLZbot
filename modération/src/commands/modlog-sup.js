@@ -1,4 +1,5 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+const staffPortal = require('../modules/staffPortal');
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -54,6 +55,8 @@ module.exports = {
                             return interaction.reply({ content: '❌ Erreur lors de la mise à jour.', ephemeral: true });
                         }
 
+                        // Le portail conserve la sanction (marquée « supprimée sur Discord »).
+                        staffPortal.sanctions.markDeleted(sanctionId, 'command');
                         interaction.reply({
                             content: `🗑️ La sanction #${sanctionId} a été marquée pour suppression.\n**Raison:** ${reason}\n**Date effective:** ${new Date(deletionDate).toLocaleDateString()}\n(Elle n'apparaîtra plus comme active mais restera dans l'historique jusqu'à cette date avec un avertissement).`,
                             ephemeral: true

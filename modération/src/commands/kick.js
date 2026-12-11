@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const CONFIG = require('../config.js');
+const staffPortal = require('../modules/staffPortal');
 const { getModeratorTitleWithArticle } = require('../utils/helpers.js');
 const { denyUnlessCanMod } = require('../utils/mod-access');
 const { RAW_RULES, getRuleByIndex, getAutocompleteChoices } = require('../utils/raw-rules');
@@ -42,6 +43,13 @@ module.exports = {
         const denied = denyUnlessCanMod(interaction, PermissionFlagsBits.KickMembers);
         if (denied) {
             return interaction.reply({ ...denied, ephemeral: true });
+        }
+
+        const gateDenied = await staffPortal.gate.denyUnlessConnected(interaction);
+        if (gateDenied) {
+            return interaction.deferred || interaction.replied
+                ? interaction.editReply({ content: gateDenied.content })
+                : interaction.reply(gateDenied);
         }
 
         const utilisateur = interaction.options.getUser('utilisateur');
@@ -120,22 +128,15 @@ module.exports = {
                     }
                     const sanctionId = this.lastID;
 
-                    // Log
-                    const canalLog = interaction.guild.channels.cache.get(CONFIG.STAFF_WARN_CHANNEL_ID);
-                    if (canalLog && canalLog.isTextBased()) {
-                        const moderatorTitleWithArticle = getModeratorTitleWithArticle(modérateur);
-                        const messageLog = `# ${utilisateur.tag} (${utilisateur.id}) a été expulsé (kick) pour la raison : "${finalReason}" par ${moderatorTitleWithArticle} <@${modérateur.id}>`;
-
-                        const sentMessage = await canalLog.send({ content: messageLog });
-
-                        // Mettre à jour la sanction avec l'ID du message de log
-                        if (sentMessage) {
-                            dbSanctions.run(
-                                'UPDATE sanctions SET log_message_id = ?, log_channel_id = ? WHERE id = ?',
-                                [sentMessage.id, sentMessage.channel.id, sanctionId]
-                            );
-                        }
-                    }
+                    // Container stylisé + fil de preuves + synchronisation du portail
+                    await staffPortal.sanctions.publish({
+                        guild: interaction.guild,
+                        sanctionId,
+                        type: 'Kick',
+                        targetUser: utilisateur,
+                        moderatorUser: modérateur.user,
+                        reason: finalReason,
+                    }).catch((e) => console.error('[kick] publish:', e.message));
                 }
             );
 
