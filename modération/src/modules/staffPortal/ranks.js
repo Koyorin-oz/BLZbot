@@ -143,9 +143,9 @@ async function reconcileMember(member, { dryRun = cfg.ROLE_GUARD_DRY_RUN } = {})
  * Premier démarrage : on importe les rôles ACTUELS comme état de référence (sinon le guard
  * retirerait tout le monde). Ensuite, plus aucun ajout manuel n'est toléré.
  */
-async function importBaselineIfNeeded(guild, kv) {
+async function importBaselineIfNeeded(guild, kv, members = null) {
     if (kv.get('baseline_done') === '1') return 0;
-    const members = await guild.members.fetch();
+    members = members || await guild.members.fetch();
     let n = 0;
     for (const member of members.values()) {
         const key = rankFromRoles(member);
@@ -156,8 +156,8 @@ async function importBaselineIfNeeded(guild, kv) {
     return n;
 }
 
-async function reconcileAll(guild) {
-    const members = await guild.members.fetch();
+async function reconcileAll(guild, members = null) {
+    members = members || await guild.members.fetch();
     let fixed = 0;
     for (const member of members.values()) {
         const result = await reconcileMember(member).catch((e) => { console.warn('[StaffPortal] reconcile:', e.message); return null; });

@@ -31,9 +31,10 @@ async function init(client, { dbManager }) {
     };
 
     if (cfg.ladderConfigured()) {
-        await ranks.importBaselineIfNeeded(guild, kv);
+        const members = await guild.members.fetch();
+        await ranks.importBaselineIfNeeded(guild, kv, members);
         roleGuard.install(client, logToChannel);
-        const fixed = await ranks.reconcileAll(guild);
+        const fixed = await ranks.reconcileAll(guild, members);
         if (fixed) console.log(`[StaffPortal] ${fixed} membre(s) remis en conformité au démarrage.`);
     } else {
         console.warn('[StaffPortal] STAFF_ROLE_* incomplets : gestion des rôles et role guard désactivés.');
