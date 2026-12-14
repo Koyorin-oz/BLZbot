@@ -11,9 +11,15 @@ try { ({ isBotOwner } = require('../../utils/bot-owner')); } catch { /* optionne
  * @returns {Promise<null | { content: string, flags: number }>} null = autorisé
  */
 async function denyUnlessConnected(interaction) {
-    if (!portal.enabled()) return null; // portail non configuré : aucune contrainte
     const userId = interaction.user?.id || interaction.member?.id;
-    if (isBotOwner(userId)) return null;
+    // Les propriétaires du bot ne sont exemptés que si STAFF_PORTAL_GATE_OWNER_BYPASS=true.
+    if (cfg.GATE_OWNER_BYPASS && isBotOwner(userId)) return null;
+    if (!portal.enabled()) {
+        // Portail mal configuré : on ne laisse PAS passer en silence (sauf STAFF_PORTAL_GATE_FAIL_OPEN=true).
+        if (cfg.GATE_FAIL_OPEN) return null;
+        console.warn('[StaffPortal] Action bloquée : STAFF_PORTAL_URL / STAFF_PORTAL_SECRET (≥ 32 caractères) non configurés.');
+        return { content: '⚠️ Le portail staff n’est pas configuré côté bot (STAFF_PORTAL_URL / STAFF_PORTAL_SECRET). Action bloquée par sécurité.', flags: 64 };
+    }
     const connected = await portal.isConnected(userId);
     if (connected === true) return null;
     if (connected === null) {

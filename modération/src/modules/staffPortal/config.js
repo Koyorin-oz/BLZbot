@@ -23,7 +23,8 @@ const settings = {
     LADDER,
     PORTAL_URL: String(process.env.STAFF_PORTAL_URL || '').replace(/\/+$/, ''),
     SECRET: String(process.env.STAFF_PORTAL_SECRET || ''),
-    GUILD_ID: process.env.STAFF_GUILD_ID || CONFIG.MAIN_GUILD_ID,
+    /** Résolu au démarrage (voir index.js → resolveGuild) : STAFF_GUILD_ID, sinon le serveur qui contient les rôles d'équipe, sinon GUILD_ID, sinon MAIN_GUILD_ID. */
+    GUILD_ID: process.env.STAFF_GUILD_ID || process.env.GUILD_ID || CONFIG.MAIN_GUILD_ID,
     /** Rôle Discord « Staff » : ajouté/retiré automatiquement dès qu'on a ≥ 1 rôle de l'échelle. */
     GENERIC_STAFF_ROLE_ID: process.env.STAFF_ROLE_GENERIC || CONFIG.STAFF_ROLE_ID,
     SANCTION_CHANNEL_ID: CONFIG.STAFF_WARN_CHANNEL_ID,
@@ -31,6 +32,8 @@ const settings = {
     POLL_INTERVAL_MS: Number(process.env.STAFF_PORTAL_POLL_MS || 5000),
     /** true = si le portail est injoignable, les actions importantes restent autorisées. */
     GATE_FAIL_OPEN: flag(process.env.STAFF_PORTAL_GATE_FAIL_OPEN, false),
+    /** true = les propriétaires du bot (BOT_OWNER_IDS) ne sont pas soumis à la connexion au portail. */
+    GATE_OWNER_BYPASS: flag(process.env.STAFF_PORTAL_GATE_OWNER_BYPASS, false),
     /** true = ne pas annuler les ajouts manuels de rôles (mode observation). */
     ROLE_GUARD_DRY_RUN: flag(process.env.STAFF_ROLE_GUARD_DRY_RUN, false),
 };

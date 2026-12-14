@@ -14,6 +14,15 @@ const allStates = db.prepare('SELECT user_id, rank_key FROM staff_ranks');
 
 const busy = new Set(); // membres en cours de modification par le bot
 
+/**
+ * Le guard n'agit QUE quand l'état de référence est fiable (import initial réussi). Sinon il retirerait
+ * des rôles à des gens légitimes.
+ */
+let armed = false;
+const arm = () => { armed = true; };
+
+/** Rôle « Staff » géré seulement s'il existe vraiment sur le serveur (sinon Discord refuse tout changement). */
+const genericRoleId = (guild) => (cfg.GENERIC_STAFF_ROLE_ID && guild?.roles?.cache?.has(cfg.GENERIC_STAFF_ROLE_ID) ? cfg.GENERIC_STAFF_ROLE_ID : null);
 const ladderRoleIds = () => cfg.LADDER.map((r) => cfg.roleId(r)).filter(Boolean);
 const levelOf = (key) => cfg.byKey(key)?.level || 0;
 const tierOf = (key) => cfg.byKey(key)?.tier || 'NONE';
@@ -77,7 +86,7 @@ async function applyDesired(member, reason) {
         if (id === desiredId && !has) toAdd.push(id);
         if (id !== desiredId && has) toRemove.push(id);
     }
-    const genericId = cfg.GENERIC_STAFF_ROLE_ID;
+    const genericId = genericRoleId(member.guild);
     if (genericId) {
         const has = member.roles.cache.has(genericId);
         if (wantGeneric && !has) toAdd.push(genericId);
@@ -122,11 +131,11 @@ async function setRank(guild, targetId, rankKey, { actorId = null, source = 'bot
 
 /** Annule toute modification manuelle des rôles d'équipe. */
 async function reconcileMember(member, { dryRun = cfg.ROLE_GUARD_DRY_RUN } = {}) {
-    if (!member || member.user?.bot || busy.has(member.id) || !cfg.ladderConfigured()) return null;
+    if (!armed || !member || member.user?.bot || busy.has(member.id) || !cfg.ladderConfigured()) return null;
     const desired = stateRank(member.id);
     const desiredId = desired ? cfg.roleId(cfg.byKey(desired)) : null;
     const wrong = ladderRoleIds().some((id) => (id === desiredId) !== member.roles.cache.has(id))
-        || (cfg.GENERIC_STAFF_ROLE_ID && Boolean(desired) !== member.roles.cache.has(cfg.GENERIC_STAFF_ROLE_ID));
+        || (genericRoleId(member.guild) && Boolean(desired) !== member.roles.cache.has(genericRoleId(member.guild)));
     if (!wrong) return null;
     if (dryRun) return { dryRun: true };
     busy.add(member.id);
@@ -144,14 +153,20 @@ async function reconcileMember(member, { dryRun = cfg.ROLE_GUARD_DRY_RUN } = {})
  * retirerait tout le monde). Ensuite, plus aucun ajout manuel n'est toléré.
  */
 async function importBaselineIfNeeded(guild, kv, members = null) {
-    if (kv.get('baseline_done') === '1') return 0;
+    if (kv.get('baseline_done') === '1') { arm(); return 0; }
     members = members || await guild.members.fetch();
     let n = 0;
     for (const member of members.values()) {
         const key = rankFromRoles(member);
         if (key && !member.user.bot) { putState.run(member.id, key, Date.now(), 'baseline'); n++; }
     }
+    if (n === 0) {
+        // Aucun membre d'équipe détecté : IDs de rôles faux ou mauvais serveur. On n'arme PAS le guard.
+        console.warn('[StaffPortal] Import initial : 0 membre d’équipe trouvé → vérifie STAFF_ROLE_* et le serveur. Role guard NON activé.');
+        return 0;
+    }
     kv.set('baseline_done', '1');
+    arm();
     console.log(`[StaffPortal] Import initial : ${n} membre(s) d'équipe reconnu(s).`);
     return n;
 }
@@ -171,7 +186,37 @@ async function reconcileAll(guild, members = null) {
     return fixed;
 }
 
+/** Filet de sécurité : revérifie les porteurs de rôles d'équipe (cache) même si un évènement Discord a été manqué. */
+async function reconcileWatched(guild) {
+    if (!armed) return 0;
+    const seen = new Map();
+    for (const id of [...ladderRoleIds(), cfg.GENERIC_STAFF_ROLE_ID].filter(Boolean)) {
+        guild.roles.cache.get(id)?.members?.forEach((m) => seen.set(m.id, m));
+    }
+    for (const { user_id: id } of allStates.all()) {
+        const m = guild.members.cache.get(id);
+        if (m) seen.set(id, m);
+    }
+    let fixed = 0;
+    for (const member of seen.values()) {
+        const result = await reconcileMember(member).catch(() => null);
+        if (result && !result.dryRun && result.changed) fixed++;
+    }
+    return fixed;
+}
+
+/** Renvoie l'état des membres d'équipe au portail (maintient la synchro « fraîche »). */
+function syncAllStaff(guild) {
+    let n = 0;
+    for (const { user_id: id } of allStates.all()) {
+        const m = guild.members.cache.get(id);
+        if (m) { syncMember(m); n++; }
+    }
+    return n;
+}
+
 module.exports = {
+    arm, reconcileWatched, syncAllStaff, isArmed: () => armed,
     ladderRoleIds, levelOf, tierOf, stateRank, isStaffId, rankFromRoles, canChange, actorInfo,
     syncMember, setRank, reconcileMember, reconcileAll, importBaselineIfNeeded,
     removeState: (id) => delState.run(String(id)),
