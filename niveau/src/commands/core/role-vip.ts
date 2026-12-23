@@ -82,7 +82,7 @@ export function panel(view: VipView, opts: { overflow: boolean } = { overflow: t
         ...controls(
             `### 🖼️ Image du rôle\n${iconStatus}`,
             [
-                { label: 'Modifier', customId: `${PREFIX}icon_edit`, emoji: '✏️', disabled: !view.canIcon },
+                { label: view.iconUrl ? 'Modifier' : 'Créer', customId: `${PREFIX}icon_edit`, emoji: '✏️', disabled: !view.canIcon },
                 { label: 'Supprimer', customId: `${PREFIX}icon_delete`, emoji: '🗑️', danger: true, disabled: !view.iconUrl && !view.emoji },
             ],
             opts.overflow,

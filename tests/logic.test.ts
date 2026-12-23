@@ -1023,6 +1023,13 @@ test('Rôle VIP : le panneau respecte la demande (3 sections, menus ⋯, lien HE
     assert.equal(findAll(root, (n) => n.type === 12).length, 1, 'aperçu de l’image');
     const picker = findAll(root, (n) => n.type === 2 && n.custom_id === 'vip:picker')[0];
     assert.equal(picker.style, 1, 'bouton bleu (Primary)');
+
+    const withoutIcon = vipCmd.panel({ ...view, iconUrl: null, emoji: null } as any, { overflow: true });
+    const withoutIconMenu = findAll(withoutIcon, (n) => n.type === 25)
+        .find((menu) => items(menu).some((item) => item.custom_id === 'vip:icon_edit'));
+    assert.equal(items(withoutIconMenu).find((item) => item.custom_id === 'vip:icon_edit').label, 'Créer');
+    const fallback = vipCmd.panel({ ...view, iconUrl: null, emoji: null } as any, { overflow: false });
+    assert.equal(findAll(fallback, (n) => n.type === 2 && n.custom_id === 'vip:icon_edit')[0].label, 'Créer');
     assert.equal(picker.label, 'Ouvrir le Color Picker');
     // dernier composant interactif du container = le bouton du color picker, après les 3 sections
     assert.ok(rawUi.countComponents(root) <= 40, `${rawUi.countComponents(root)} composants (max 40)`);
