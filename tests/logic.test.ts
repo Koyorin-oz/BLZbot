@@ -1288,7 +1288,7 @@ test('Rôle VIP : l’historique présente quatre collapsibles avec les quotas e
     assert.match(JSON.stringify(collapse.items), /Supprimé/);
     const backButton = findAll(vipCmd.informationPanel(history as any, true), (n) => n.type === 2 && n.custom_id === 'vip:back')[0];
     assert.equal(backButton.label, 'Retour');
-    assert.equal(backButton.emoji.name, '↩️');
+    assert.deepEqual(backButton.emoji, { id: '1585136904767016990', name: 'back' });
     assert.equal(findAll(vipCmd.informationPanel(history as any, true), (n) => n.type === 25 || n.type === 26).length, 0);
 });
 
