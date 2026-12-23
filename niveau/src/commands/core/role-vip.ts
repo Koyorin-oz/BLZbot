@@ -54,11 +54,11 @@ export function panel(view: VipView, opts: { overflow: boolean } = { overflow: t
     const children: Raw[] = [
         ...(opts.overflow
             ? [section(['## Ton rôle VIP\nPersonnalise ton rôle de booster, un grand merci à toi de soutenir le serveur ! 💜'], overflowMenu([
-                { label: 'Plus d’informations', customId: `${PREFIX}info` },
+                { label: 'Informations de ratelimit', customId: `${PREFIX}info` },
             ]))]
             : [
                 textDisplay('## Ton rôle VIP\nPersonnalise ton rôle de booster, un grand merci à toi de soutenir le serveur ! 💜'),
-                actionRow(button({ customId: `${PREFIX}info`, label: 'Plus d’informations', style: 'Secondary' })),
+                actionRow(button({ customId: `${PREFIX}info`, label: 'Informations de ratelimit', style: 'Secondary' })),
             ]),
         separator(),
         ...controls(
