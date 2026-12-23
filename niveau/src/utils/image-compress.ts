@@ -1,7 +1,7 @@
 // DESTINATION: niveau/src/utils/image-compress.ts   (port TypeScript de l'ancien image-compress.js, logique identique)
 import sharp from 'sharp';
 
-type OutputFormat = 'jpeg' | 'webp';
+type OutputFormat = 'jpeg' | 'png';
 
 async function compress(
     inputBuffer: Buffer,
@@ -9,22 +9,17 @@ async function compress(
     format: OutputFormat,
 ): Promise<Buffer> {
     const limitBytes = limitKo * 1024;
-    let quality = 90;
-    let resolution = 1920;
-    let out: Buffer = inputBuffer;
-    for (let attempt = 1; attempt <= 5; attempt++) {
+    for (let attempt = 0; attempt < 24; attempt++) {
+        const scaleStep = format === 'png' ? attempt : Math.floor(attempt / 3);
+        const resolution = Math.max(64, Math.floor(1920 * 0.75 ** scaleStep));
+        const quality = 90 - (attempt % 3) * 15;
         const image = sharp(inputBuffer).resize({ width: resolution, height: resolution, fit: 'inside', withoutEnlargement: true });
-        out = format === 'webp'
-            ? await image.webp({ quality, alphaQuality: 100 }).toBuffer()
+        const out = format === 'png'
+            ? await image.png({ compressionLevel: 9 }).toBuffer()
             : await image.jpeg({ quality, mozjpeg: true }).toBuffer();
         if (out.length <= limitBytes) return out;
-        quality -= 15;
-        if (quality < 50) {
-            resolution = Math.floor(resolution * 0.75);
-            quality = 60;
-        }
     }
-    return out;
+    throw new Error(`Impossible de compresser l’image sous ${limitKo} Ko.`);
 }
 
 /**
@@ -36,8 +31,8 @@ export async function compressToJpeg(inputBuffer: Buffer, limitKo = 256): Promis
     return compress(inputBuffer, limitKo, 'jpeg');
 }
 
-/** Compresse les icônes en conservant la transparence des formats qui possèdent un canal alpha. */
+/** Compresse en PNG les icônes transparentes afin de conserver leur canal alpha. */
 export async function compressForRoleIcon(inputBuffer: Buffer, limitKo = 256): Promise<Buffer> {
     const { hasAlpha } = await sharp(inputBuffer).metadata();
-    return compress(inputBuffer, limitKo, hasAlpha ? 'webp' : 'jpeg');
+    return compress(inputBuffer, limitKo, hasAlpha ? 'png' : 'jpeg');
 }

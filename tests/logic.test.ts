@@ -1,5 +1,6 @@
 // DESTINATION: tests/logic.test.ts   —   lancer avec : npm test
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1007,20 +1008,21 @@ test('Rôle VIP : couleurs — format HEX, flèche du dégradé, règle « secon
 
 test('Rôle VIP : la compression préserve la transparence des images', async () => {
     const { compressForRoleIcon } = require('../niveau/src/utils/image-compress') as typeof import('../niveau/src/utils/image-compress');
-    const pixels = Buffer.alloc(8 * 8 * 4);
-    for (let index = 0; index < 8 * 8; index++) {
-        pixels[index * 4] = 255;
-        pixels[index * 4 + 3] = index < 32 ? 0 : 255;
-    }
-    const png = await sharp(pixels, { raw: { width: 8, height: 8, channels: 4 } }).png().toBuffer();
+    const width = 512;
+    const height = 512;
+    const pixels = randomBytes(width * height * 4);
+    pixels[3] = 0;
+    const png = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
+    assert.ok(png.length > 256 * 1024, 'l’image source dépasse la limite Discord');
 
     const compressed = await compressForRoleIcon(png);
     const metadata = await sharp(compressed).metadata();
     const firstPixel = await sharp(compressed).ensureAlpha().extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer();
 
-    assert.equal(metadata.format, 'webp');
+    assert.equal(metadata.format, 'png');
     assert.equal(metadata.hasAlpha, true);
     assert.equal(firstPixel[3], 0);
+    assert.ok(compressed.length <= 256 * 1024, 'l’image compressée respecte la limite Discord');
 });
 
 test('Rôle VIP : le panneau respecte la demande (3 sections, menus ⋯, lien HEX, bouton bleu) et les limites Discord', () => {
@@ -1315,6 +1317,17 @@ test('Rôle VIP : le succès de l’ajout d’image actualise le panneau sans co
     assert.equal(r.edits.length, 1, 'le panneau existant est actualisé');
     assert.equal(r.followUps.length, 0, 'aucun container de succès supplémentaire');
     assert.equal(vip.vipSaveHistory(w.guild.id, w.member.id, 'image').length, 1);
+});
+
+test('Rôle VIP : une couleur appliquée sans avertissement n’envoie pas de container de succès', async () => {
+    const w = vipWorld();
+    await vip.ensureRole(w.member);
+    const r = modalInteraction(w, 'vip:m_color', { primary: 0x112233, secondary: null });
+
+    await vipCmd.handleComponent(r.i);
+
+    assert.equal(r.followUps.length, 0);
+    assert.match(JSON.stringify(jsonOf(r.edits[0])), /#112233/);
 });
 
 test('Rôle VIP : /role-vip refuse un non-booster et affiche le panneau à un booster', async () => {
