@@ -62,7 +62,7 @@ export function panel(view: VipView, opts: { overflow: boolean } = { overflow: t
             ]),
         separator(),
         ...controls(
-            `### <:pencil:1585131040962387968> Nom du rôle\n${view.name ? `**${view.name}**` : '*Aucun rôle pour le moment — modifie le nom pour le créer.*'}`,
+            `### Nom du rôle\n${view.name ? `**${view.name}**` : '*Aucun rôle pour le moment — modifie le nom pour le créer.*'}`,
             [
                 { label: 'Modifier', customId: `${PREFIX}name_edit`, emoji: '<:pencil:1585131040962387968>' },
                 { label: 'Supprimer', customId: `${PREFIX}name_delete`, emoji: '<:colored_trashcan:1585132653118496768>', danger: true, disabled: !view.exists },
@@ -71,7 +71,7 @@ export function panel(view: VipView, opts: { overflow: boolean } = { overflow: t
         ),
         separator(),
         ...controls(
-            `### <:paintbucket:1585131053306351689> Couleur(s)\n${formatColors(view.primary, view.secondary)}`,
+            `### Couleur(s)\n${formatColors(view.primary, view.secondary)}`,
             [
                 { label: 'Supprimer', customId: `${PREFIX}color_delete`, emoji: '<:colored_trashcan:1585132653118496768>', danger: true, disabled: view.primary === null },
                 { label: 'Trouver un code HEX', url: HEX_TOOL_URL, emoji: '🔗', description: 'htmlcolorcodes.com' },
@@ -80,7 +80,7 @@ export function panel(view: VipView, opts: { overflow: boolean } = { overflow: t
         ),
         separator(),
         ...controls(
-            `### <:monalisa:1585132135692501062> Image du rôle\n${iconStatus}`,
+            `### Image du rôle\n${iconStatus}`,
             [
                 { label: view.iconUrl ? 'Modifier' : 'Créer', customId: `${PREFIX}icon_edit`, emoji: '<:pencil:1585131040962387968>', disabled: !view.canIcon },
                 { label: 'Supprimer', customId: `${PREFIX}icon_delete`, emoji: '<:colored_trashcan:1585132653118496768>', danger: true, disabled: !view.iconUrl && !view.emoji },
