@@ -21,7 +21,7 @@ export const data = new SlashCommandBuilder()
     .setName('admin')
     .setDescription('Commandes réservées aux administrateurs.')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
-    .addSubcommand((s) => s.setName('vip-role').setDescription('Gérer et attribuer un rôle VIP.')
+    .addSubcommand((s) => s.setName('role-vip').setDescription('Gérer et attribuer un rôle VIP.')
         .addRoleOption((o) => o.setName('role').setDescription('Rôle à gérer ou à attribuer').setRequired(true)))
     .addSubcommand((s) => s.setName('etoiles-communes').setDescription('Ajouter des étoiles communes à l’événement de Noël.')
         .addIntegerOption((o) => o.setName('nombre').setDescription('Nombre d’étoiles à ajouter').setMinValue(1).setMaxValue(24).setRequired(true)));
