@@ -65,7 +65,7 @@ export function panel(view: VipView, opts: { overflow: boolean } = { overflow: t
             `### Nom du rôle\n${view.name ? `**${view.name}**` : '*Aucun rôle pour le moment — modifie le nom pour le créer.*'}`,
             [
                 { label: 'Modifier', customId: `${PREFIX}name_edit`, emoji: '<:pencil:1585131040962387968>' },
-                { label: 'Supprimer', customId: `${PREFIX}name_delete`, emoji: '<:colored_trashcan:1585132653118496768>', danger: true, disabled: !view.exists },
+                { label: 'Supprimer le rôle', customId: `${PREFIX}name_delete`, emoji: '<:colored_trashcan:1585132653118496768>', danger: true, disabled: !view.exists },
             ],
             opts.overflow,
         ),
