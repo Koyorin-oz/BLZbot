@@ -62,34 +62,34 @@ export function panel(view: VipView, opts: { overflow: boolean } = { overflow: t
             ]),
         separator(),
         ...controls(
-            `### 📝 Nom du rôle\n${view.name ? `**${view.name}**` : '*Aucun rôle pour le moment — modifie le nom pour le créer.*'}`,
+            `### <:pencil:1585131040962387968> Nom du rôle\n${view.name ? `**${view.name}**` : '*Aucun rôle pour le moment — modifie le nom pour le créer.*'}`,
             [
-                { label: 'Modifier', customId: `${PREFIX}name_edit`, emoji: '✏️' },
-                { label: 'Supprimer', customId: `${PREFIX}name_delete`, emoji: '🗑️', danger: true, disabled: !view.exists },
+                { label: 'Modifier', customId: `${PREFIX}name_edit`, emoji: '<:pencil:1585131040962387968>' },
+                { label: 'Supprimer', customId: `${PREFIX}name_delete`, emoji: '<:colored_trashcan:1585132653118496768>', danger: true, disabled: !view.exists },
             ],
             opts.overflow,
         ),
         separator(),
         ...controls(
-            `### 🎨 Couleur(s)\n${formatColors(view.primary, view.secondary)}`,
+            `### <:paintbucket:1585131053306351689> Couleur(s)\n${formatColors(view.primary, view.secondary)}`,
             [
-                { label: 'Supprimer', customId: `${PREFIX}color_delete`, emoji: '🗑️', danger: true, disabled: view.primary === null },
+                { label: 'Supprimer', customId: `${PREFIX}color_delete`, emoji: '<:colored_trashcan:1585132653118496768>', danger: true, disabled: view.primary === null },
                 { label: 'Trouver un code HEX', url: HEX_TOOL_URL, emoji: '🔗', description: 'htmlcolorcodes.com' },
             ],
             opts.overflow,
         ),
         separator(),
         ...controls(
-            `### 🖼️ Image du rôle\n${iconStatus}`,
+            `### <:monalisa:1585132135692501062> Image du rôle\n${iconStatus}`,
             [
-                { label: view.iconUrl ? 'Modifier' : 'Créer', customId: `${PREFIX}icon_edit`, emoji: '✏️', disabled: !view.canIcon },
-                { label: 'Supprimer', customId: `${PREFIX}icon_delete`, emoji: '🗑️', danger: true, disabled: !view.iconUrl && !view.emoji },
+                { label: view.iconUrl ? 'Modifier' : 'Créer', customId: `${PREFIX}icon_edit`, emoji: '<:pencil:1585131040962387968>', disabled: !view.canIcon },
+                { label: 'Supprimer', customId: `${PREFIX}icon_delete`, emoji: '<:colored_trashcan:1585132653118496768>', danger: true, disabled: !view.iconUrl && !view.emoji },
             ],
             opts.overflow,
         ),
         ...(view.iconUrl ? [mediaGallery(view.iconUrl, `Image du rôle ${view.name ?? ''}`.trim())] : []),
         separator(),
-        actionRow(button({ customId: `${PREFIX}picker`, label: 'Ouvrir le Color Picker', style: 'Primary', emoji: '🎨' })),
+        actionRow(button({ customId: `${PREFIX}picker`, label: 'Ouvrir le Color Picker', style: 'Primary', emoji: '<:palette:1585131047102713929>' })),
         ...(!view.canGradient ? [textDisplay('-# Les dégradés ne sont pas débloqués sur ce serveur')] : []),
     ];
     return container(children, view.primary ?? BLURPLE);
@@ -132,7 +132,7 @@ export function informationPanel(history: VipSaveRecord[], overflow: boolean): R
 }
 
 const confirmDelete = (): Raw => container([
-    textDisplay('## ⚠️ Supprimer ton rôle ?\nLe rôle (nom, couleurs, image) sera **définitivement** supprimé. Tu pourras en recréer un ensuite.'),
+    textDisplay('## <:hazardsign:1585131059295682590> Supprimer ton rôle ?\nLe rôle (nom, couleurs, image) sera **définitivement** supprimé. Tu pourras en recréer un ensuite.'),
     actionRow(
         button({ customId: `${PREFIX}del_yes`, label: 'Oui, supprimer', style: 'Danger' }),
         button({ customId: `${PREFIX}del_no`, label: 'Annuler', style: 'Secondary' }),
@@ -142,7 +142,7 @@ const confirmDelete = (): Raw => container([
 const noticeCard = (text: string): Raw => container([textDisplay(text)], 0xed4245);
 const statusCard = (text: string): Raw => container(
     [textDisplay(text)],
-    text.startsWith('❌') ? 0xed4245 : text.includes('⚠️') ? 0xfaa61a : text.includes('🗑️') ? 0xed4245 : 0x57f287,
+    text.startsWith('<:interdiction:1585133385834303619>') ? 0xed4245 : text.includes('<:hazardsign:1585131059295682590>') ? 0xfaa61a : text.includes('<:colored_trashcan:1585132653118496768>') ? 0xed4245 : 0x57f287,
 );
 
 export const nameModal = (current: string | null): Raw => modal(`${PREFIX}m_name`, 'Nom du rôle', [
@@ -243,7 +243,7 @@ export async function handleComponent(interaction: MessageComponentInteraction |
     if (!member) { await interaction.reply(fail('Cette action ne fonctionne que sur le serveur.') as never); return; }
     if (!isBooster(member)) {
         if (interaction.isModalSubmit() && !interaction.isFromMessage()) await interaction.reply(fail(NOT_BOOSTER) as never);
-        else await (interaction as unknown as MessageComponentInteraction).update(rawEdit(noticeCard(`❌ ${NOT_BOOSTER}`)) as never);
+        else await (interaction as unknown as MessageComponentInteraction).update(rawEdit(noticeCard(`<:interdiction:1585133385834303619> ${NOT_BOOSTER}`)) as never);
         return;
     }
 
@@ -258,7 +258,7 @@ export async function handleComponent(interaction: MessageComponentInteraction |
             let status: string;
             if (action === 'm_name') {
                 const role = await applyName(member, String(interaction.fields.getTextInputValue('name')));
-                status = `✅ Nom mis à jour : **${role.name}**`;
+                status = `<:checkmark:1585133792631332867> Nom mis à jour : **${role.name}**`;
             } else if (action === 'm_color' || action === 'm_hex') {
                 let primary: number | null; let secondary: number | null;
                 if (action === 'm_color') {
@@ -275,10 +275,10 @@ export async function handleComponent(interaction: MessageComponentInteraction |
                     ? null
                     : await withVipSave(guild.id, member.id, 'color', 'modified', () => applyColors(member, primary, secondary));
                 status = !res
-                    ? '⚠️ Aucune couleur choisie : rien n’a changé.'
+                    ? '<:hazardsign:1585131059295682590> Aucune couleur choisie : rien n’a changé.'
                     : res.note?.startsWith('Les dégradés')
-                        ? `✅ Couleur primaire mise à jour.\n⚠️ La seconde couleur n’a pas pu être appliquée : ${res.note}`
-                        : `✅ Couleur(s) mises à jour.${res.note ? `\n⚠️ ${res.note}` : ''}`;
+                        ? `<:checkmark:1585133792631332867> Couleur primaire mise à jour.\n<:hazardsign:1585131059295682590> La seconde couleur n’a pas pu être appliquée : ${res.note}`
+                        : `<:checkmark:1585133792631332867> Couleur(s) mises à jour.${res.note ? `\n<:hazardsign:1585131059295682590> ${res.note}` : ''}`;
             } else if (action === 'm_icon') {
                 const file = interaction.fields.getUploadedFiles('icon', true).first();
                 if (!file) throw new Error('Aucune image reçue.');
@@ -293,7 +293,7 @@ export async function handleComponent(interaction: MessageComponentInteraction |
             }
             responding = true;
             await render(interaction, 'edit', member);
-            if (status.includes('⚠️')) await interaction.followUp(rawMessage(statusCard(status)) as never);
+            if (status.includes('<:hazardsign:1585131059295682590>')) await interaction.followUp(rawMessage(statusCard(status)) as never);
             return;
         }
 
@@ -362,7 +362,7 @@ export async function handleComponent(interaction: MessageComponentInteraction |
         }
     } catch (e) {
         logger.warn(`[role-vip] ${action} : ${(e as Error).message}`);
-        const text = `❌ ${explain(e)}`;
+        const text = `<:interdiction:1585133385834303619> ${explain(e)}`;
         if (responding) {
             logger.error(`[role-vip] réponse d'état impossible : ${(e as Error).message}`);
             return;
