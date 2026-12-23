@@ -7,7 +7,7 @@ import { Client, Guild, GuildFeature, GuildMember, Role } from 'discord.js';
 import db from '../database/database';
 import { env } from '../config/env';
 import { RANKS } from '../config/ranks';
-import { compressToJpeg } from '../utils/image-compress';
+import { compressForRoleIcon } from '../utils/image-compress';
 import logger = require('../utils/logger');
 import { targetGuildIds } from './roles';
 
@@ -318,7 +318,7 @@ export async function removeColors(member: GuildMember): Promise<boolean> {
 export async function applyIcon(member: GuildMember, image: Buffer): Promise<Role> {
     if (!member.guild.features.includes(GuildFeature.RoleIcons)) throw new Error('Les icônes de rôle ne sont pas débloquées sur ce serveur (boost niveau 2 requis).');
     const role = await ensureRole(member);
-    const data = image.length > ICON_LIMIT_KO * 1024 ? await compressToJpeg(image, ICON_LIMIT_KO) : image;
+    const data = image.length > ICON_LIMIT_KO * 1024 ? await compressForRoleIcon(image, ICON_LIMIT_KO) : image;
     return role.setIcon(data, reasonOf(member));
 }
 

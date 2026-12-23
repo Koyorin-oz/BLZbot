@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import sharp from 'sharp';
 
 // Base SQLite jetable : on réutilise le mécanisme du mode Insider pour ne jamais toucher à la vraie base.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'blz-test-'));
@@ -1002,6 +1003,24 @@ test('Rôle VIP : couleurs — format HEX, flèche du dégradé, règle « secon
     assert.equal(vip.avoidZero(0), 0x010101);
     assert.equal(vip.isBooster({ premiumSince: new Date() } as any), true);
     assert.equal(vip.isBooster({ premiumSince: null } as any), false);
+});
+
+test('Rôle VIP : la compression préserve la transparence des images', async () => {
+    const { compressForRoleIcon } = require('../niveau/src/utils/image-compress') as typeof import('../niveau/src/utils/image-compress');
+    const pixels = Buffer.alloc(8 * 8 * 4);
+    for (let index = 0; index < 8 * 8; index++) {
+        pixels[index * 4] = 255;
+        pixels[index * 4 + 3] = index < 32 ? 0 : 255;
+    }
+    const png = await sharp(pixels, { raw: { width: 8, height: 8, channels: 4 } }).png().toBuffer();
+
+    const compressed = await compressForRoleIcon(png);
+    const metadata = await sharp(compressed).metadata();
+    const firstPixel = await sharp(compressed).ensureAlpha().extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer();
+
+    assert.equal(metadata.format, 'webp');
+    assert.equal(metadata.hasAlpha, true);
+    assert.equal(firstPixel[3], 0);
 });
 
 test('Rôle VIP : le panneau respecte la demande (3 sections, menus ⋯, lien HEX, bouton bleu) et les limites Discord', () => {

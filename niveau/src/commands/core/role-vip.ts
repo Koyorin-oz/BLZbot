@@ -20,7 +20,7 @@ import {
     Raw, RawPayload, actionRow, button, container, labelColorPicker, labelFileUpload, labelTextInput, mediaGallery, modal,
     collapsible, overflowMenu, rawEdit, rawMessage, section, separator, textDisplay, MenuItem,
 } from '../../ui/raw';
-import { compressToJpeg } from '../../utils/image-compress';
+import { compressForRoleIcon } from '../../utils/image-compress';
 import logger = require('../../utils/logger');
 
 const PREFIX = 'vip:';
@@ -230,7 +230,7 @@ async function downloadIcon(url: string, contentType: string | null | undefined)
     if (!res.ok) throw new Error(`Téléchargement de l’image impossible (HTTP ${res.status}).`);
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > MAX_DOWNLOAD) throw new Error('Image trop lourde (8 Mo maximum).');
-    return contentType && ACCEPTED_ICON_TYPES.has(contentType) ? buf : compressToJpeg(buf, ICON_LIMIT_KO);
+    return contentType && ACCEPTED_ICON_TYPES.has(contentType) ? buf : compressForRoleIcon(buf, ICON_LIMIT_KO);
 }
 
 const fieldValue = (i: ModalSubmitInteraction, id: string): unknown => {
