@@ -1011,17 +1011,21 @@ test('Rôle VIP : la compression préserve la transparence des images', async ()
     const width = 512;
     const height = 512;
     const pixels = randomBytes(width * height * 4);
-    pixels[3] = 0;
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) pixels[(y * width + x) * 4 + 3] = x < width / 2 ? 0 : 255;
+    }
     const png = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
     assert.ok(png.length > 256 * 1024, 'l’image source dépasse la limite Discord');
 
     const compressed = await compressForRoleIcon(png);
     const metadata = await sharp(compressed).metadata();
-    const firstPixel = await sharp(compressed).ensureAlpha().extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer();
+    const transparentProbe = await sharp(compressed).ensureAlpha()
+        .extract({ left: Math.floor((metadata.width ?? 0) / 4), top: Math.floor((metadata.height ?? 0) / 2), width: 1, height: 1 })
+        .raw().toBuffer();
 
     assert.equal(metadata.format, 'png');
     assert.equal(metadata.hasAlpha, true);
-    assert.equal(firstPixel[3], 0);
+    assert.equal(transparentProbe[3], 0);
     assert.ok(compressed.length <= 256 * 1024, 'l’image compressée respecte la limite Discord');
 });
 
