@@ -30,6 +30,8 @@ export const env = {
     get noelStart(): string { return opt('NOEL_START') ?? '2026-12-01'; },
     get noelRoleStar(): string { return opt('NOEL_ROLE_STAR_NAME') ?? 'Étoile de Noël'; },
     get noelRoleKing(): string { return opt('NOEL_ROLE_KING_NAME') ?? 'Roi de Noël'; },
+    /** Rôle sous lequel les rôles VIP des boosters sont placés (par défaut : le rôle « Server Booster » du serveur). */
+    get vipRoleAnchorId(): string | null { return opt('VIP_ROLE_ANCHOR_ID'); },
     get isInsider(): boolean {
         return ['1', 'true', 'yes', 'on'].includes(String(process.env.BLZ_INSIDER_MODE || '').toLowerCase());
     },

@@ -106,7 +106,6 @@ export const OBSOLETE_COMMAND_NAMES = new Set([
     'reset-daily-membres',
     'reset-db',
     'reset-economie',
-    'role-vip',
     'rubans',
     'salon-hacker',
     'separation',

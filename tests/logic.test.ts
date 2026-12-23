@@ -305,6 +305,10 @@ test('Noël : verdicts des quêtes communes, étoiles rouges, butin', () => {
     assert.equal(noel.evaluateDay(q[15], 29, true), 'failed');   // jour 16 : 30 % de réactions
     assert.equal(noel.evaluateDay(q[15], 30, true), 'success');
     assert.equal(noelCfg.finalRedStars(100, 20), 83);            // exemple de la doc
+    const starsBeforeBonus = noel.yellowStars();
+    assert.equal(noel.addBonusYellowStars(2), starsBeforeBonus + 2);
+    assert.throws(() => noel.addBonusYellowStars(0), /entier positif/);
+    db.prepare("DELETE FROM meta WHERE key = 'noel_bonus_yellow_stars'").run();
     assert.equal(noelCfg.LOOT_TABLE.reduce((s, e) => s + e.weight, 0), 100);
     const counts = new Map<string, number>();
     const N = 100_000;
@@ -917,3 +921,547 @@ test('Déploiement slash : libère une place obsolète avant de créer /noel', a
 function ui_v2(c: import('discord.js').ContainerBuilder): { components: Array<{ toJSON(): unknown }>; flags: number } {
     return (require('../niveau/src/ui/containers') as typeof import('../niveau/src/ui/containers')).v2(c, { ephemeral: true });
 }
+// ───────────── /role-vip (boosters) ─────────────
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const { GuildFeature, Client: DjsClient, GatewayIntentBits, Events: DjsEvents } = require('discord.js') as typeof import('discord.js');
+const vip = require('../niveau/src/services/vip-role') as typeof import('../niveau/src/services/vip-role');
+const vipCmd = require('../niveau/src/commands/core/role-vip') as typeof import('../niveau/src/commands/core/role-vip');
+const rawUi = require('../niveau/src/ui/raw') as typeof import('../niveau/src/ui/raw');
+
+/** Mini Collection : discord.js expose `find` sur ses caches. */
+class FakeCache extends Map<string, any> {
+    find(fn: (v: any) => boolean): any { for (const v of this.values()) if (fn(v)) return v; return undefined; }
+}
+
+let vipWorldIndex = 0;
+function vipWorld(features: string[] = [GuildFeature.RoleIcons, GuildFeature.EnhancedRoleColors]) {
+    const worldId = ++vipWorldIndex;
+    const guildId = `vg${worldId}`;
+    const userId = `vu${worldId}`;
+    const roles = new FakeCache();
+    const members = new Map<string, any>();
+    let fullMemberFetches = 0;
+    const log = { created: [] as any[], edits: [] as any[], deleted: [] as string[], added: [] as string[], removed: [] as string[] };
+    const guild: any = {
+        id: guildId, name: 'G', features,
+        roles: {
+            cache: roles, premiumSubscriberRole: null,
+            fetch: async (id?: string) => (id ? roles.get(id) ?? null : roles),
+            create: async (o: any) => {
+                const role: any = {
+                    id: `role${roles.size + 1}`, name: o.name, guild, position: 1, unicodeEmoji: null,
+                    colors: { primaryColor: 0, secondaryColor: null, tertiaryColor: null }, iconURL: () => null,
+                    setPosition: async () => role,
+                    setName: async (n: string) => { role.name = n; return role; },
+                    edit: async (opts: any) => { log.edits.push(opts); if (opts.colors) role.colors = { ...role.colors, ...opts.colors }; return role; },
+                    setIcon: async () => role, setUnicodeEmoji: async () => role,
+                    delete: async () => { log.deleted.push(role.id); roles.delete(role.id); },
+                };
+                roles.set(role.id, role); log.created.push(o);
+                return role;
+            },
+        },
+        members: {
+            fetch: async (id?: string) => {
+                if (id === undefined) { fullMemberFetches++; return members; }
+                return id === member.id ? member : null;
+            },
+        },
+    };
+    const member: any = {
+        id: userId, premiumSince: new Date(), guild, displayName: 'Booster', user: { id: userId, username: 'booster', tag: 'booster#0' },
+        roles: {
+            cache: new Map(),
+            add: async (r: any) => { log.added.push(r.id); member.roles.cache.set(r.id, r); },
+            remove: async (r: any) => { log.removed.push(r.id); member.roles.cache.delete(r.id); },
+        },
+    };
+    members.set(member.id, member);
+    return { guild, member, roles, members, log, fullMemberFetches: () => fullMemberFetches };
+}
+
+const jsonOf = (p: { components: Array<{ toJSON(): unknown }> }): any[] => p.components.map((c) => c.toJSON());
+const findAll = (node: any, pred: (n: any) => boolean, out: any[] = []): any[] => {
+    if (!node || typeof node !== 'object') return out;
+    if (pred(node)) out.push(node);
+    for (const v of Object.values(node)) if (Array.isArray(v)) v.forEach((x) => findAll(x, pred, out)); else if (v && typeof v === 'object') findAll(v, pred, out);
+    return out;
+};
+
+test('Rôle VIP : couleurs — format HEX, flèche du dégradé, règle « secondaire seule → primaire »', () => {
+    assert.equal(vip.formatColors(0xff0000, null), '**`#FF0000`**');
+    assert.equal(vip.formatColors(0xff0000, 0x0000ff), '**`#FF0000`** → **`#0000FF`**');
+    assert.equal(vip.formatColors(null, null), '*Aucune couleur*');
+    assert.deepEqual(vip.normalizeColors(null, 0x00ff00), { primary: 0x00ff00, secondary: null }); // règle demandée
+    assert.deepEqual(vip.normalizeColors(0x111111, 0x222222), { primary: 0x111111, secondary: 0x222222 });
+    assert.deepEqual(vip.normalizeColors(0x111111, null), { primary: 0x111111, secondary: null });
+    assert.equal(vip.normalizeColors(null, null), null);
+    assert.equal(vip.parseHex('#f00'), 0xff0000);
+    assert.equal(vip.parseHex('00FF7f'), 0x00ff7f);
+    assert.equal(vip.parseHex('zzz'), null);
+    assert.equal(vip.avoidZero(0), 0x010101);
+    assert.equal(vip.isBooster({ premiumSince: new Date() } as any), true);
+    assert.equal(vip.isBooster({ premiumSince: null } as any), false);
+});
+
+test('Rôle VIP : le panneau respecte la demande (3 sections, menus ⋯, lien HEX, bouton bleu) et les limites Discord', () => {
+    const view = { exists: true, name: 'Mon rôle', primary: 0xff0000, secondary: 0x0000ff, iconUrl: 'https://cdn.example/icon.png', emoji: null, canIcon: true, canGradient: true };
+    const root: any = vipCmd.panel(view as any, { overflow: true });
+    const menus = findAll(root, (n) => n.type === 25);
+    assert.equal(menus.length, 4, 'un menu ⋯ sur l’en-tête et par section');
+    const items = (m: any): any[] => m.groups.flatMap((g: any) => g.components);
+    const [infoMenu, nameMenu, colorMenu, iconMenu] = menus;
+    assert.deepEqual(items(infoMenu).map((i) => i.label), ['Plus d’informations']);
+    assert.equal(findAll(root, (n) => n.type === 26 && n.label === 'Plus d’informations').length, 1);
+    assert.deepEqual(items(nameMenu).map((i) => i.label), ['Modifier', 'Supprimer']);
+    assert.deepEqual(items(iconMenu).map((i) => i.label), ['Modifier', 'Supprimer']);
+    assert.equal(items(colorMenu).length, 2, 'couleurs : UNIQUEMENT Supprimer + un lien');
+    assert.equal(items(colorMenu)[0].label, 'Supprimer');
+    assert.equal(items(colorMenu)[1].style, 3);                       // lien
+    assert.equal(items(colorMenu)[1].url, 'https://htmlcolorcodes.com/');
+    assert.ok(findAll(root, (n) => n.type === 10 && String(n.content).includes('**`#FF0000`** → **`#0000FF`**')).length === 1, 'texte des couleurs avec la flèche');
+    assert.equal(findAll(root, (n) => n.type === 12).length, 1, 'aperçu de l’image');
+    const picker = findAll(root, (n) => n.type === 2 && n.custom_id === 'vip:picker')[0];
+    assert.equal(picker.style, 1, 'bouton bleu (Primary)');
+    assert.equal(picker.label, 'Ouvrir le Color Picker');
+    // dernier composant interactif du container = le bouton du color picker, après les 3 sections
+    assert.ok(rawUi.countComponents(root) <= 40, `${rawUi.countComponents(root)} composants (max 40)`);
+    // repli sans menu ⋯ : plus aucun type 25 / 26, mêmes actions en boutons
+    const legacy: any = vipCmd.panel(view as any, { overflow: false });
+    assert.equal(findAll(legacy, (n) => n.type === 25 || n.type === 26).length, 0);
+    assert.ok(rawUi.countComponents(legacy) <= 40);
+    assert.ok(findAll(legacy, (n) => n.custom_id === 'vip:name_edit').length === 1 && findAll(legacy, (n) => n.type === 2 && n.url === 'https://htmlcolorcodes.com/').length === 1);
+    assert.equal(findAll(legacy, (n) => n.custom_id === 'vip:info').length, 1);
+    const noGradient: any = vipCmd.panel({ ...view, iconUrl: null, canGradient: false } as any, { overflow: false });
+    assert.ok(noGradient.components.every(Boolean), 'le fallback ne contient aucun composant null');
+    assert.ok(findAll(noGradient, (n) => n.type === 10 && n.content === '-# Les dégradés ne sont pas débloqués sur ce serveur').length === 1);
+});
+
+test('Rôle VIP : quotas glissants et limites indépendantes par membre', () => {
+    const guildId = 'vip-rate-guild';
+    const userId = 'vip-rate-user';
+    for (let count = 0; count < 5; count++) {
+        const id = vip.reserveVipSave(guildId, userId, 'color', 'modified', 100_000);
+        vip.completeVipSave(id);
+    }
+    assert.throws(
+        () => vip.reserveVipSave(guildId, userId, 'color', 'modified', 100_001),
+        (error: unknown) => error instanceof vip.VipSaveLimitError && error.retryAt === 160_000,
+    );
+    assert.doesNotThrow(() => vip.reserveVipSave(guildId, 'another-user', 'color', 'modified', 100_001));
+    const colorAfterExpiry = vip.reserveVipSave(guildId, userId, 'color', 'modified', 160_000);
+    vip.completeVipSave(colorAfterExpiry);
+
+    for (let count = 0; count < 3; count++) {
+        const id = vip.reserveVipSave(guildId, userId, 'image', count === 0 ? 'removed' : 'modified', 200_000);
+        vip.completeVipSave(id);
+    }
+    assert.throws(
+        () => vip.reserveVipSave(guildId, userId, 'image', 'modified', 200_001),
+        (error: unknown) => error instanceof vip.VipSaveLimitError && error.retryAt === 260_000,
+    );
+    const imageAfterExpiry = vip.reserveVipSave(guildId, userId, 'image', 'modified', 260_000);
+    vip.completeVipSave(imageAfterExpiry);
+
+    const created = vip.reserveVipSave(guildId, userId, 'create', 'created', 300_000);
+    vip.completeVipSave(created);
+    assert.throws(
+        () => vip.reserveVipSave(guildId, userId, 'create', 'created', 300_001),
+        (error: unknown) => error instanceof vip.VipSaveLimitError && error.retryAt === 600_000,
+    );
+    const createdAfterExpiry = vip.reserveVipSave(guildId, userId, 'create', 'created', 600_000);
+    vip.completeVipSave(createdAfterExpiry);
+    const deleted = vip.reserveVipSave(guildId, userId, 'delete', 'deleted', 400_000);
+    vip.completeVipSave(deleted);
+    assert.throws(
+        () => vip.reserveVipSave(guildId, userId, 'delete', 'deleted', 400_001),
+        (error: unknown) => error instanceof vip.VipSaveLimitError && error.retryAt === 700_000,
+    );
+    const deletedAfterExpiry = vip.reserveVipSave(guildId, userId, 'delete', 'deleted', 700_000);
+    vip.completeVipSave(deletedAfterExpiry);
+});
+
+test('Rôle VIP : une opération qui échoue ne consomme pas son quota', async () => {
+    const guildId = 'vip-failed-save-guild';
+    const userId = 'vip-failed-save-user';
+    await assert.rejects(
+        vip.withVipSave(guildId, userId, 'image', 'modified', async () => { throw new Error('échec'); }),
+        /échec/,
+    );
+    assert.deepEqual(vip.vipSaveHistory(guildId, userId, 'image'), []);
+    const retry = vip.reserveVipSave(guildId, userId, 'image', 'modified');
+    vip.completeVipSave(retry);
+});
+
+test('Rôle VIP admin : remplace le rôle sans consommer les quotas de sauvegarde', async () => {
+    const w = vipWorld();
+    const oldRole = await vip.ensureRole(w.member);
+    const anotherMember: any = {
+        id: 'another-vip-holder',
+        roles: {
+            cache: new Map([['admin-vip-replacement', { id: 'admin-vip-replacement' }]]),
+            remove: async (role: any) => { w.log.removed.push(role.id); anotherMember.roles.cache.delete(role.id); },
+        },
+    };
+    w.members.set(anotherMember.id, anotherMember);
+    const usageBefore = vip.vipSaveUsage(w.guild.id, w.member.id);
+    const replacement: any = {
+        id: 'admin-vip-replacement',
+        name: 'Rôle choisi',
+        guild: w.guild,
+        members: new Map([[anotherMember.id, anotherMember]]),
+    };
+
+    await vip.assignVipRole(w.member, replacement, 'Test admin');
+
+    assert.equal(w.log.deleted.includes(oldRole.id), true);
+    assert.deepEqual(w.log.removed, [replacement.id]);
+    assert.equal(w.fullMemberFetches(), 0, 'l’attribution ne lance aucune requête Gateway pour récupérer toute la liste des membres');
+    assert.deepEqual(vip.vipRoleOwner(w.guild.id, replacement.id), { userId: w.member.id, roleId: replacement.id });
+    assert.deepEqual(vip.vipSaveUsage(w.guild.id, w.member.id), usageBefore);
+});
+
+test('Commande admin : confirme ancien → nouveau sans ping et affiche les trois actions', async () => {
+    const w = vipWorld();
+    const oldRole = await vip.ensureRole(w.member);
+    const newRole: any = {
+        id: 'admin-vip-new-role',
+        name: 'Nouveau rôle',
+        guild: w.guild,
+        editable: true,
+        managed: false,
+        colors: { primaryColor: 0, secondaryColor: null },
+        unicodeEmoji: null,
+        iconURL: () => null,
+    };
+    w.roles.set(newRole.id, newRole);
+    const command = require('../niveau/src/commands/admin/admin') as typeof import('../niveau/src/commands/admin/admin');
+    let response: any;
+    await command.handleComponent({
+        memberPermissions: { has: () => true },
+        customId: `adminvip:member:${newRole.id}:admin-user`,
+        user: { id: 'admin-user', tag: 'admin#0' },
+        guild: w.guild,
+        values: [w.member.id],
+        isUserSelectMenu: () => true,
+        update: async (payload: any) => { response = payload; },
+    } as any);
+
+    assert.deepEqual(response.allowedMentions, { parse: [] });
+    const panel = jsonOf(response)[0];
+    assert.match(JSON.stringify(panel), new RegExp(`${oldRole.name} → ${newRole.name}`));
+    const buttons = findAll(panel, (node) => node.type === 2);
+    assert.deepEqual(buttons.map((component) => component.label), [
+        'Revenir en arrière', 'Garder l’ancien', 'Passer au nouveau',
+    ]);
+    assert.equal(new Set(buttons.map((component) => component.custom_id)).size, buttons.length);
+
+    for (const action of ['back', 'keep']) {
+        let restored: any;
+        await command.handleComponent({
+            memberPermissions: { has: () => true },
+            customId: `adminvip:noop:${newRole.id}:admin-user:${action}`,
+            user: { id: 'admin-user' },
+            guild: w.guild,
+            isUserSelectMenu: () => false,
+            update: async (payload: any) => { restored = payload; },
+        } as any);
+        assert.match(JSON.stringify(jsonOf(restored)), /Rôle VIP — Nouveau rôle/);
+        assert.doesNotMatch(JSON.stringify(jsonOf(restored)), /Confirmer le changement de rôle VIP/);
+    }
+});
+
+test('Commande admin : masque Plus d’infos sans membre VIP et conserve le retour historique', async () => {
+    const w = vipWorld();
+    const ownedRole = await vip.ensureRole(w.member);
+    (ownedRole as any).editable = true;
+    (ownedRole as any).managed = false;
+    const unownedRole: any = {
+        id: 'admin-vip-unowned-role',
+        name: 'Rôle sans VIP',
+        guild: w.guild,
+        editable: true,
+        managed: false,
+        colors: { primaryColor: 0, secondaryColor: null },
+        unicodeEmoji: null,
+        iconURL: () => null,
+    };
+    w.roles.set(unownedRole.id, unownedRole);
+    const command = require('../niveau/src/commands/admin/admin') as typeof import('../niveau/src/commands/admin/admin');
+    const openPanel = async (role: any) => {
+        let response: any;
+        await command.execute({
+            memberPermissions: { has: () => true },
+            options: { getSubcommand: () => 'vip-role', getRole: () => role },
+            guild: w.guild,
+            user: { id: 'admin-user' },
+            reply: async (payload: any) => { response = payload; },
+        } as any);
+        return response;
+    };
+
+    assert.equal(findAll(jsonOf(await openPanel(ownedRole)), (node) => node.custom_id?.startsWith('adminvip:info:')).length, 1);
+    assert.equal(findAll(jsonOf(await openPanel(unownedRole)), (node) => node.custom_id?.startsWith('adminvip:info:')).length, 0);
+
+    let response: any;
+    await command.handleComponent({
+        memberPermissions: { has: () => true },
+        customId: `adminvip:info:${unownedRole.id}:admin-user`,
+        user: { id: 'admin-user' },
+        guild: w.guild,
+        isUserSelectMenu: () => false,
+        update: async (payload: any) => { response = payload; },
+    } as any);
+    assert.match(JSON.stringify(jsonOf(response)), /Aucun historique de limites : ce rôle n’est associé à aucun VIP\./);
+});
+
+test('Commande admin : expose /admin vip-role et l’ajout d’étoiles communes', () => {
+    const command = require('../niveau/src/commands/admin/admin') as typeof import('../niveau/src/commands/admin/admin');
+    const payload = command.data.toJSON();
+    assert.equal(payload.name, 'admin');
+    assert.equal(payload.default_member_permissions, '8');
+    assert.deepEqual(payload.options?.map((option) => option.name), ['vip-role', 'etoiles-communes']);
+});
+
+test('Rôle VIP : l’historique présente quatre collapsibles avec les quotas et dates relatives', () => {
+    const history = [
+        { id: 1, action: 'create', detail: 'created', savedAt: 1_700_000_000_000 },
+        { id: 2, action: 'delete', detail: 'deleted', savedAt: 1_700_000_001_000 },
+        { id: 3, action: 'color', detail: 'removed', savedAt: 1_700_000_002_000 },
+        { id: 4, action: 'image', detail: 'modified', savedAt: 1_700_000_003_000 },
+    ] as const;
+    const panel: any = vipCmd.informationPanel(history as any, false);
+    const collapse = findAll(panel, (n) => n.type === 24)[0];
+    assert.equal(collapse.items.length, 4);
+    assert.match(JSON.stringify(collapse.items), /1 \/ 5 min/);
+    assert.match(JSON.stringify(collapse.items), /5 \/ min/);
+    assert.match(JSON.stringify(collapse.items), /3 \/ min/);
+    assert.match(JSON.stringify(collapse.items), /<t:1700000000:R>/);
+    assert.match(JSON.stringify(collapse.items), /Rôle créé/);
+    assert.match(JSON.stringify(collapse.items), /Supprimé/);
+    const backButton = findAll(vipCmd.informationPanel(history as any, true), (n) => n.type === 2 && n.custom_id === 'vip:back')[0];
+    assert.equal(backButton.label, 'Retour');
+    assert.equal(backButton.emoji.name, '↩️');
+    assert.equal(findAll(vipCmd.informationPanel(history as any, true), (n) => n.type === 25 || n.type === 26).length, 0);
+});
+
+test('Rôle VIP : le panneau d’informations s’ouvre et revient au panneau du rôle', async () => {
+    const w = vipWorld();
+    const updates: any[] = [];
+    const interaction: any = {
+        guild: w.guild, user: { id: w.member.id }, member: w.member, customId: 'vip:info',
+        isModalSubmit: () => false,
+        update: async (payload: any) => { updates.push(payload); },
+    };
+    await vipCmd.handleComponent(interaction);
+    assert.equal(findAll(jsonOf(updates[0]), (n) => n.type === 24).length, 1);
+    interaction.customId = 'vip:back';
+    await vipCmd.handleComponent(interaction);
+    assert.ok(findAll(jsonOf(updates[1]), (n) => n.custom_id === 'vip:picker').length === 1);
+});
+
+test('Rôle VIP : modal Color Picker (2 couleurs facultatives) et modal image', () => {
+    const view = { exists: true, name: 'x', primary: 0x123456, secondary: null } as any;
+    const m: any = vipCmd.colorModal(view);
+    const pickers = findAll(m, (n) => n.type === 28);
+    assert.deepEqual(pickers.map((p) => p.custom_id), ['primary', 'secondary']);
+    assert.ok(pickers.every((p) => p.required === false), 'facultatives');
+    assert.equal(pickers[0].default, 0x123456);
+    assert.equal(pickers[1].default, undefined);
+    assert.equal(findAll(vipCmd.iconModal() as any, (n) => n.type === 19).length, 1);
+    assert.equal(findAll(vipCmd.hexModal(view) as any, (n) => n.type === 4).length, 2);
+});
+
+test('Rôle VIP : /role-vip refuse un non-booster et affiche le panneau à un booster', async () => {
+    const w = vipWorld();
+    const replies: any[] = [];
+    w.member.premiumSince = null;
+    await vipCmd.execute({ guild: w.guild, user: { id: w.member.id }, member: w.member, reply: async (p: any) => { replies.push(p); } } as any);
+    assert.match(JSON.stringify(jsonOf(replies[0])), /boosters/);
+    assert.equal(findAll(jsonOf(replies[0]), (n) => n.type === 25).length, 0);
+    w.member.premiumSince = new Date();
+    await vipCmd.execute({ guild: w.guild, user: { id: w.member.id }, member: w.member, reply: async (p: any) => { replies.push(p); } } as any);
+    assert.equal(findAll(jsonOf(replies[1]), (n) => n.type === 25).length, 4);
+    assert.ok((replies[1].flags & 32768) === 32768 && (replies[1].flags & 64) === 64, 'Components V2 + éphémère');
+});
+
+test('Rôle VIP : repli automatique sur des boutons si Discord refuse le menu ⋯', async () => {
+    const w = vipWorld();
+    const sent: any[] = [];
+    let first = true;
+    await vipCmd.execute({
+        guild: w.guild, user: { id: w.member.id }, member: w.member,
+        reply: async (p: any) => { if (first) { first = false; throw Object.assign(new Error('Invalid Form Body'), { code: 50035 }); } sent.push(p); },
+    } as any);
+    assert.equal(sent.length, 1);
+    assert.equal(findAll(jsonOf(sent[0]), (n) => n.type === 25).length, 0, 'plus de menu ⋯');
+    assert.ok(findAll(jsonOf(sent[0]), (n) => n.type === 2 && n.custom_id === 'vip:name_edit').length === 1, 'boutons à la place');
+});
+
+function modalInteraction(w: ReturnType<typeof vipWorld>, customId: string, fields: Record<string, unknown>) {
+    const edits: any[] = [];
+    const followUps: any[] = [];
+    const i: any = {
+        guild: w.guild, user: { id: w.member.id }, member: w.member, customId, deferred: false, replied: false,
+        isModalSubmit: () => true, isFromMessage: () => true,
+        deferUpdate: async () => { i.deferred = true; },
+        editReply: async (p: any) => { edits.push(p); },
+        followUp: async (p: any) => { followUps.push(p); },
+        fields: {
+            getField: (id: string) => { if (!(id in fields)) throw new Error('not found'); return { value: fields[id] }; },
+            getTextInputValue: (id: string) => String(fields[id] ?? ''),
+        },
+    };
+    return { i, edits, followUps };
+}
+
+test('Rôle VIP : nom → création du rôle, couleurs (règles primaire / secondaire / dégradé), nettoyage si le boost s’arrête', async () => {
+    const w = vipWorld();
+    // 1) le nom crée le rôle
+    let r = modalInteraction(w, 'vip:m_name', { name: '  Roi du serveur  ' });
+    await vipCmd.handleComponent(r.i);
+    assert.equal(w.log.created.length, 1);
+    assert.equal(w.log.created[0].name, 'Roi du serveur');
+    assert.equal(w.log.added.length, 1, 'le rôle est donné au booster');
+    const role = [...w.roles.values()][0];
+    assert.match(JSON.stringify(jsonOf(r.edits[0])), /Roi du serveur/);
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /Nom mis à jour/);
+    assert.ok((r.followUps[0].flags & 64) === 64, 'le statut est un suivi éphémère séparé');
+    assert.equal(vip.vipSaveHistory(w.guild.id, w.member.id, 'create').length, 1);
+
+    // 2) secondaire seule → devient primaire
+    r = modalInteraction(w, 'vip:m_color', { primary: null, secondary: 0x00ff00 });
+    await vipCmd.handleComponent(r.i);
+    assert.equal(role.colors.primaryColor, 0x00ff00);
+    assert.equal(role.colors.secondaryColor, null);
+    assert.match(JSON.stringify(jsonOf(r.edits[0])), /\*\*`#00FF00`\*\*/);
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /Couleur\(s\) mises à jour/);
+
+    // 3) deux couleurs → dégradé (le serveur a la fonctionnalité)
+    r = modalInteraction(w, 'vip:m_color', { primary: 0xff0000, secondary: 0x0000ff });
+    await vipCmd.handleComponent(r.i);
+    assert.equal(role.colors.primaryColor, 0xff0000);
+    assert.equal(role.colors.secondaryColor, 0x0000ff);
+    assert.match(JSON.stringify(jsonOf(r.edits[0])), /#FF0000`\*\* → \*\*`#0000FF/);
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /Couleur\(s\) mises à jour/);
+
+    // 4) aucune couleur → rien ne change, message clair
+    r = modalInteraction(w, 'vip:m_color', { primary: null, secondary: null });
+    await vipCmd.handleComponent(r.i);
+    assert.equal(role.colors.primaryColor, 0xff0000);
+    assert.doesNotMatch(JSON.stringify(jsonOf(r.edits[0])), /Aucune couleur choisie/);
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /Aucune couleur choisie/);
+
+    // 5) repli HEX
+    r = modalInteraction(w, 'vip:m_hex', { primary: '#f00', secondary: '' });
+    await vipCmd.handleComponent(r.i);
+    assert.equal(role.colors.primaryColor, 0xff0000);
+    assert.equal(role.colors.secondaryColor, null);
+
+    // 6) le booster arrête de booster → rôle supprimé
+    w.member.premiumSince = null;
+    await vip.handleMemberUpdate(w.member);
+    assert.deepEqual(w.log.deleted, [role.id]);
+    assert.equal(w.roles.size, 0);
+    assert.equal(await vip.fetchVipRole(w.guild, w.member.id), null);
+});
+
+test('Rôle VIP : sans la fonctionnalité « dégradé » du serveur, seule la couleur primaire est appliquée (avec explication)', async () => {
+    const w = vipWorld([GuildFeature.RoleIcons]);
+    const r = modalInteraction(w, 'vip:m_color', { primary: 0x112233, secondary: 0x445566 });
+    await vipCmd.handleComponent(r.i);
+    const role = [...w.roles.values()][0];
+    assert.equal(role.colors.primaryColor, 0x112233);
+    assert.equal(role.colors.secondaryColor, null);
+    assert.match(JSON.stringify(jsonOf(r.edits[0])), /#112233/);
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /seconde couleur n’a pas pu être appliquée/);
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /dégradés ne sont pas encore débloqués/);
+});
+
+test('Rôle VIP : une limite atteinte renvoie son délai en timestamp Discord relatif sans modifier le rôle', async () => {
+    const w = vipWorld();
+    for (let count = 0; count < 5; count++) {
+        const id = vip.reserveVipSave(w.guild.id, w.member.id, 'color', 'modified');
+        vip.completeVipSave(id);
+    }
+    const r = modalInteraction(w, 'vip:m_color', { primary: 0x112233, secondary: null });
+    await vipCmd.handleComponent(r.i);
+    assert.equal(w.log.created.length, 0);
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /Limite de 5 modifications\/suppressions de couleur par minute atteinte/);
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /<t:\d+:R>/);
+});
+
+test('Rôle VIP : le bouton « Color Picker » ouvre le modal, et retombe sur des champs HEX si Discord le refuse', async () => {
+    const w = vipWorld();
+    const shown: any[] = [];
+    let first = true;
+    const i: any = {
+        guild: w.guild, user: { id: w.member.id }, member: w.member, customId: 'vip:picker', deferred: false, replied: false,
+        isModalSubmit: () => false,
+        showModal: async (m: any) => { if (first) { first = false; shown.push(m); throw Object.assign(new Error('x'), { code: 50035 }); } shown.push(m); },
+    };
+    await vipCmd.handleComponent(i);
+    assert.equal(shown.length, 2);
+    assert.equal(findAll(shown[0], (n) => n.type === 28).length, 2, '1er essai : Color Picker');
+    assert.equal(findAll(shown[1], (n) => n.type === 4).length, 2, 'repli : 2 champs HEX');
+});
+
+test('Rôle VIP : un non-booster ne peut rien modifier via le panneau', async () => {
+    const w = vipWorld();
+    w.member.premiumSince = null;
+    const updates: any[] = [];
+    await vipCmd.handleComponent({
+        guild: w.guild, user: { id: w.member.id }, member: w.member, customId: 'vip:color_delete', isModalSubmit: () => false,
+        update: async (p: any) => { updates.push(p); }, deferUpdate: async () => { throw new Error('ne doit pas être appelé'); },
+    } as any);
+    assert.match(JSON.stringify(jsonOf(updates[0])), /boosters/);
+    assert.equal(w.log.edits.length, 0);
+});
+
+test('Menu ⋯ : l’interaction « component_type 26 » ignorée par discord.js est réémise par le pont', () => {
+    const rawEvent = require('../niveau/src/events/raw') as typeof import('../niveau/src/events/raw');
+    const client: any = new DjsClient({ intents: [GatewayIntentBits.Guilds] });
+    const got: any[] = [];
+    client.on(DjsEvents.InteractionCreate, (x: any) => got.push(x));
+    const d: any = {
+        id: '1', application_id: '2', type: 3, token: 't', version: 1, channel_id: '55', guild_id: '66',
+        data: { custom_id: 'vip:name_edit', component_type: 26 },
+        member: { user: { id: '77', username: 'b', discriminator: '0', avatar: null }, roles: [], premium_since: '2026-01-01T00:00:00.000Z', joined_at: '2026-01-01T00:00:00.000Z', flags: 0, permissions: '0' },
+        message: { id: '9', channel_id: '55', content: '', components: [{ type: 17, components: [{ type: 9, components: [{ type: 10, content: 'x' }], accessory: { type: 25, groups: [{ components: [{ type: 26, custom_id: 'vip:name_edit', label: 'Modifier' }] }] } }] }], flags: 32832, author: { id: '2', username: 'bot', discriminator: '0', avatar: null, bot: true }, attachments: [], embeds: [], mentions: [], mention_roles: [], pinned: false, mention_everyone: false, tts: false, timestamp: '2026-01-01T00:00:00.000Z', edited_timestamp: null, type: 20 },
+        app_permissions: '0', locale: 'fr', entitlements: [], authorizing_integration_owners: {}, context: 0,
+    };
+    rawEvent.execute({ t: 'INTERACTION_CREATE', d }, 0, client);
+    rawEvent.execute({ t: 'MESSAGE_CREATE', d: {} } as any, 0, client);
+    rawEvent.execute({ t: 'INTERACTION_CREATE', d: { ...d, data: { custom_id: 'x', component_type: 2 } } }, 0, client); // un bouton : géré par discord.js, pas par le pont
+    assert.equal(got.length, 1);
+    assert.equal(got[0].customId, 'vip:name_edit');
+    assert.equal(got[0].componentType, 26);
+    assert.equal(got[0].isMessageComponent(), true);
+    assert.equal(got[0].user.id, '77');
+});
+
+test('Rôle VIP : un nom ne peut pas imiter un rang, un rôle de Noël ou un autre rôle du serveur', async () => {
+    const w = vipWorld();
+    w.roles.set('mod1', { id: 'mod1', name: 'Modérateur' });
+    for (const bad of ['Or', 'platine', 'Étoile de Noël', '@everyone', 'modérateur']) {
+        const r = modalInteraction(w, 'vip:m_name', { name: bad });
+        await vipCmd.handleComponent(r.i);
+        assert.doesNotMatch(JSON.stringify(jsonOf(r.edits[0])), /❌/, `« ${bad} » ne doit pas polluer le panneau`);
+        assert.match(JSON.stringify(jsonOf(r.followUps[0])), /❌/, `« ${bad} » aurait dû être refusé`);
+    }
+    assert.equal(w.log.created.length, 0, 'aucun rôle créé avec un nom interdit');
+    const ok = modalInteraction(w, 'vip:m_name', { name: 'Mon Style' });
+    await vipCmd.handleComponent(ok.i);
+    assert.equal(w.log.created.length, 1);
+    // renommer en gardant son propre nom reste permis
+    const again = modalInteraction(w, 'vip:m_name', { name: 'mon style' });
+    await vipCmd.handleComponent(again.i);
+    assert.doesNotMatch(JSON.stringify(jsonOf(again.edits[0])), /❌/);
+    // pseudo par défaut en collision → suffixe (VIP), jamais d'homonyme
+    const w2 = vipWorld();
+    w2.member.displayName = 'Modérateur';
+    w2.roles.set('mod1', { id: 'mod1', name: 'Modérateur' });
+    const col = modalInteraction(w2, 'vip:m_color', { primary: 0x123456, secondary: null });
+    await vipCmd.handleComponent(col.i);
+    assert.equal(w2.log.created[0].name, 'Modérateur (VIP)');
+});

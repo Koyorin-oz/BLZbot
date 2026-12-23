@@ -251,8 +251,8 @@ export async function renderSleigh(d: SleighInput): Promise<Buffer> {
 
     // Étoiles rouges
     await drawStar(ctx, 66, 488, 14, 'red');
-    text(ctx, `Tes étoiles rouges : ${fmt(d.mine)}  →  ${fmt(d.projected)} ouvertes le 25 décembre`, 92, 495, { size: 22 });
-    text(ctx, `Dans le traîneau : ${fmt(d.totalRed)}`, W - 50, 495, { size: 22, color: PALETTE.muted, align: 'right' });
+    text(ctx, `Tes étoiles rouges : ${fmt(d.mine)}  →  ${fmt(d.projected)} ouvertes le 25 décembre 2026`, 92, 495, { size: 22 });
+    text(ctx, `Dans le traîneau : ${fmt(d.totalRed)}`, W - 35, 495, { size: 22, color: PALETTE.muted, align: 'right' });
     await drawOverlay(ctx, W, H, 'noel-snow');
     return canvas.toBuffer('image/png');
 }

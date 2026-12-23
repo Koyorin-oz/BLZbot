@@ -118,7 +118,16 @@ export function evaluateDay(def: CommonQuestDef, value: number, final: boolean):
 }
 
 export function yellowStars(): number {
-    return (db.prepare("SELECT COUNT(*) AS c FROM noel_common WHERE status = 'success'").get() as { c: number }).c;
+    const earned = (db.prepare("SELECT COUNT(*) AS c FROM noel_common WHERE status = 'success'").get() as { c: number }).c;
+    return earned + Number(meta('noel_bonus_yellow_stars') ?? 0);
+}
+
+export function addBonusYellowStars(amount: number): number {
+    if (!Number.isSafeInteger(amount) || amount < 1) throw new Error('Le nombre d’étoiles à ajouter doit être un entier positif.');
+    if (meta('noel_distributed')) throw new Error('La distribution des récompenses de Noël a déjà eu lieu.');
+    const bonus = Number(meta('noel_bonus_yellow_stars') ?? 0) + amount;
+    meta('noel_bonus_yellow_stars', bonus);
+    return yellowStars();
 }
 
 export function dayStatuses(): Array<'success' | 'failed' | 'open' | 'future'> {
@@ -515,6 +524,6 @@ export function initNoel(client: Client): void {
 /** Remet à zéro tout l'event (commande admin). */
 export function resetNoel(): void {
     for (const t of ['noel_user', 'noel_slots', 'noel_achievements', 'noel_common', 'noel_common_users']) db.prepare(`DELETE FROM ${t}`).run();
-    db.prepare("DELETE FROM meta WHERE key = 'noel_distributed'").run();
+    db.prepare("DELETE FROM meta WHERE key IN ('noel_distributed', 'noel_bonus_yellow_stars')").run();
     cache.clear(); dirty.clear(); reactedToday.clear(); lastRendered.clear(); channelSince.clear();
 }

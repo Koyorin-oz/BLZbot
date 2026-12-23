@@ -137,6 +137,26 @@ CREATE TABLE IF NOT EXISTS noel_common_users (
     PRIMARY KEY (day, kind, user_id)
 );
 
+-- ───────── Rôle VIP des boosters (/role-vip) ─────────
+CREATE TABLE IF NOT EXISTS vip_roles (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    role_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS vip_role_saves (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    saved_at INTEGER NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_vip_role_saves_owner_action_time
+    ON vip_role_saves(guild_id, user_id, action, saved_at DESC);
+
 -- ───────── Temp Voice ─────────
 CREATE TABLE IF NOT EXISTS private_voice_room_prefs (
     guild_id TEXT NOT NULL,

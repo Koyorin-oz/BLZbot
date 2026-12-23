@@ -5,6 +5,7 @@ import { initQuests } from '../services/quests/service';
 import { startVoiceLoop } from '../services/activity';
 import { initNoel } from '../services/noel/service';
 import { syncOnStartup } from '../services/tempvoice/service';
+import { syncVipRoles } from '../services/vip-role';
 import { syncRankRolesOnStartup } from '../services/roles';
 import logger = require('../utils/logger');
 
@@ -20,4 +21,6 @@ export function onClientReady(client: Client): void {
 
     // Temp Voice : crée / répare le lobby, nettoie les salons vides au démarrage.
     syncOnStartup(client).catch((e: Error) => logger.warn(`[tempvoice] ${e.message}`));
+    // Rôles VIP des boosters : rattrape les boosts terminés / départs survenus pendant l'arrêt du bot.
+    syncVipRoles(client).catch((e: Error) => logger.warn(`[vip-role] ${e.message}`));
 }
