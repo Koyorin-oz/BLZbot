@@ -50,7 +50,7 @@ function controls(text: string, items: MenuItem[], overflow: boolean): Raw[] {
 export function panel(view: VipView, opts: { overflow: boolean } = { overflow: true }): Raw {
     const iconStatus = !view.canIcon
         ? '🔒 Les icônes de rôle se débloquent au **boost niveau 2** du serveur.'
-        : view.iconUrl ? '*Aperçu ci-dessous.*' : view.emoji ? `Emoji : ${view.emoji}` : '*Aucune image.*';
+        : view.iconUrl ? '*Pour un meilleur aperçu et un fond transparent, il vous faut importer une image sous format **`PNG`**.*' : view.emoji ? `Emoji : ${view.emoji}` : '*Aucune image.*';
     const children: Raw[] = [
         ...(opts.overflow
             ? [section(['## Ton rôle VIP\nPersonnalise ton rôle de booster, un grand merci à toi de soutenir le serveur ! 💜'], overflowMenu([
