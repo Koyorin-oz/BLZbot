@@ -103,8 +103,8 @@ const HISTORY_RULES: Array<{ action: VipSaveAction; label: string; explanation: 
 ];
 
 export function informationPanel(history: VipSaveRecord[], overflow: boolean): Raw {
-    const header = '## 🕒 Historique et limites';
-    const back = button({ label: 'Retour', customId: `${PREFIX}back`, style: 'Secondary', emoji: '↩️' });
+    const header = '## <:database:1585136916364402809> Historique et limites';
+    const back = button({ label: 'Retour', customId: `${PREFIX}back`, style: 'Secondary', emoji: ':back:1585136904767016990>' });
     const collapsibles = HISTORY_RULES.map(({ action, label, explanation }) => {
         const saves = history.filter((save) => save.action === action).slice(0, 4);
         const lines = saves.length
