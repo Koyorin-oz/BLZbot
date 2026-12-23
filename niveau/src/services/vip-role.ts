@@ -44,7 +44,7 @@ export function normalizeColors(primary: number | null, secondary: number | null
 export function formatColors(primary: number | null, secondary: number | null): string {
     if (primary === null) return '*Aucune couleur*';
     const p = `**\`${toHex(primary)}\`**`;
-    return secondary !== null ? `${p} → **\`${toHex(secondary)}\`**` : p;
+    return secondary !== null ? `${p} -> **\`${toHex(secondary)}\`**` : p;
 }
 
 // ───────────── Base ─────────────

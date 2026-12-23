@@ -1379,7 +1379,7 @@ test('Rôle VIP : nom → création du rôle, couleurs (règles primaire / secon
     assert.equal(role.colors.primaryColor, 0x00ff00);
     assert.equal(role.colors.secondaryColor, null);
     assert.match(JSON.stringify(jsonOf(r.edits[0])), /\*\*`#00FF00`\*\*/);
-    assert.equal(r.followUps.length, 0, 'une couleur appliquée sans avertissement ne nécessite pas de container');
+    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /elle est devenue la couleur primaire/, 'l’information sur la couleur secondaire est conservée');
 
     // 3) deux couleurs → dégradé (le serveur a la fonctionnalité)
     r = modalInteraction(w, 'vip:m_color', { primary: 0xff0000, secondary: 0x0000ff });
