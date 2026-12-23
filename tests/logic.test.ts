@@ -1192,7 +1192,7 @@ test('Commande admin : masque Plus d’infos sans membre VIP et conserve le reto
         let response: any;
         await command.execute({
             memberPermissions: { has: () => true },
-            options: { getSubcommand: () => 'vip-role', getRole: () => role },
+            options: { getSubcommand: () => 'role-vip', getRole: () => role },
             guild: w.guild,
             user: { id: 'admin-user' },
             reply: async (payload: any) => { response = payload; },
@@ -1215,12 +1215,12 @@ test('Commande admin : masque Plus d’infos sans membre VIP et conserve le reto
     assert.match(JSON.stringify(jsonOf(response)), /Aucun historique de limites : ce rôle n’est associé à aucun VIP\./);
 });
 
-test('Commande admin : expose /admin vip-role et l’ajout d’étoiles communes', () => {
+test('Commande admin : expose /admin role-vip et l’ajout d’étoiles communes', () => {
     const command = require('../niveau/src/commands/admin/admin') as typeof import('../niveau/src/commands/admin/admin');
     const payload = command.data.toJSON();
     assert.equal(payload.name, 'admin');
     assert.equal(payload.default_member_permissions, '8');
-    assert.deepEqual(payload.options?.map((option) => option.name), ['vip-role', 'etoiles-communes']);
+    assert.deepEqual(payload.options?.map((option) => option.name), ['role-vip', 'etoiles-communes']);
 });
 
 test('Rôle VIP : l’historique présente quatre collapsibles avec les quotas et dates relatives', () => {
