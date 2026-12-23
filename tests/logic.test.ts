@@ -1298,6 +1298,25 @@ test('Rôle VIP : modal Color Picker (2 couleurs facultatives) et modal image', 
     assert.equal(findAll(vipCmd.hexModal(view) as any, (n) => n.type === 4).length, 2);
 });
 
+test('Rôle VIP : le succès de l’ajout d’image actualise le panneau sans container de confirmation', async () => {
+    const w = vipWorld();
+    await vip.ensureRole(w.member);
+    const r = modalInteraction(w, 'vip:m_icon', {});
+    r.i.fields.getUploadedFiles = () => ({ first: () => ({ url: 'https://example.test/icon.png', contentType: 'image/png' }) });
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(Buffer.from('image bytes'), { status: 200 })) as typeof fetch;
+
+    try {
+        await vipCmd.handleComponent(r.i);
+    } finally {
+        globalThis.fetch = previousFetch;
+    }
+
+    assert.equal(r.edits.length, 1, 'le panneau existant est actualisé');
+    assert.equal(r.followUps.length, 0, 'aucun container de succès supplémentaire');
+    assert.equal(vip.vipSaveHistory(w.guild.id, w.member.id, 'image').length, 1);
+});
+
 test('Rôle VIP : /role-vip refuse un non-booster et affiche le panneau à un booster', async () => {
     const w = vipWorld();
     const replies: any[] = [];
@@ -1351,8 +1370,7 @@ test('Rôle VIP : nom → création du rôle, couleurs (règles primaire / secon
     assert.equal(w.log.added.length, 1, 'le rôle est donné au booster');
     const role = [...w.roles.values()][0];
     assert.match(JSON.stringify(jsonOf(r.edits[0])), /Roi du serveur/);
-    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /Nom mis à jour/);
-    assert.ok((r.followUps[0].flags & 64) === 64, 'le statut est un suivi éphémère séparé');
+    assert.equal(r.followUps.length, 0, 'pas de container supplémentaire pour une réussite simple');
     assert.equal(vip.vipSaveHistory(w.guild.id, w.member.id, 'create').length, 1);
 
     // 2) secondaire seule → devient primaire
@@ -1361,7 +1379,7 @@ test('Rôle VIP : nom → création du rôle, couleurs (règles primaire / secon
     assert.equal(role.colors.primaryColor, 0x00ff00);
     assert.equal(role.colors.secondaryColor, null);
     assert.match(JSON.stringify(jsonOf(r.edits[0])), /\*\*`#00FF00`\*\*/);
-    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /Couleur\(s\) mises à jour/);
+    assert.equal(r.followUps.length, 0, 'une couleur appliquée sans avertissement ne nécessite pas de container');
 
     // 3) deux couleurs → dégradé (le serveur a la fonctionnalité)
     r = modalInteraction(w, 'vip:m_color', { primary: 0xff0000, secondary: 0x0000ff });
@@ -1369,7 +1387,7 @@ test('Rôle VIP : nom → création du rôle, couleurs (règles primaire / secon
     assert.equal(role.colors.primaryColor, 0xff0000);
     assert.equal(role.colors.secondaryColor, 0x0000ff);
     assert.match(JSON.stringify(jsonOf(r.edits[0])), /#FF0000`\*\* → \*\*`#0000FF/);
-    assert.match(JSON.stringify(jsonOf(r.followUps[0])), /Couleur\(s\) mises à jour/);
+    assert.equal(r.followUps.length, 0, 'un dégradé appliqué sans avertissement ne nécessite pas de container');
 
     // 4) aucune couleur → rien ne change, message clair
     r = modalInteraction(w, 'vip:m_color', { primary: null, secondary: null });

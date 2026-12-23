@@ -285,12 +285,15 @@ export async function handleComponent(interaction: MessageComponentInteraction |
                 await withVipSave(guild.id, member.id, 'image', 'modified', async () => {
                     await applyIcon(member, await downloadIcon(file.url, file.contentType));
                 });
-                status = '✅ Image du rôle mise à jour.';
+                responding = true;
+                await render(interaction, 'edit', member);
+                return;
             } else {
                 return;
             }
             responding = true;
-            await renderWithStatus(interaction, 'edit', member, status);
+            await render(interaction, 'edit', member);
+            if (status.includes('⚠️')) await interaction.followUp(rawMessage(statusCard(status)) as never);
             return;
         }
 
@@ -340,19 +343,19 @@ export async function handleComponent(interaction: MessageComponentInteraction |
                 await withVipSave(guild.id, member.id, 'delete', 'deleted', () =>
                     deleteVipRole(guild, member.id, `Supprimé par ${member.user.tag}`));
                 responding = true;
-                await renderWithStatus(interaction, 'edit', member, '🗑️ Rôle supprimé.');
+                await render(interaction, 'edit', member);
                 return;
             case 'color_delete':
                 await interaction.deferUpdate();
                 await withVipSave(guild.id, member.id, 'color', 'removed', () => removeColors(member));
                 responding = true;
-                await renderWithStatus(interaction, 'edit', member, '🗑️ Couleur(s) supprimée(s).');
+                await render(interaction, 'edit', member);
                 return;
             case 'icon_delete':
                 await interaction.deferUpdate();
                 await withVipSave(guild.id, member.id, 'image', 'removed', () => removeIcon(member));
                 responding = true;
-                await renderWithStatus(interaction, 'edit', member, '🗑️ Image supprimée.');
+                await render(interaction, 'edit', member);
                 return;
             default:
                 return;
