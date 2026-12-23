@@ -24,6 +24,15 @@ const MENU_STYLE = { Default: 1, Danger: 2, Link: 3 } as const;
 
 const MAX_TEXT = 3900;
 const clip = (s: string, n = MAX_TEXT): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const emojiPayload = (value: string): Raw => {
+    const custom = /^<(a?):([A-Za-z0-9_]+):(\d+)>$/.exec(value);
+    if (!custom) return { name: value };
+    return {
+        id: custom[3],
+        name: custom[2],
+        ...(custom[1] ? { animated: true } : {}),
+    };
+};
 
 export const textDisplay = (content: string): Raw => ({ type: T.TextDisplay, content: clip(content) });
 export const separator = (large = false): Raw => ({ type: T.Separator, divider: true, spacing: large ? 2 : 1 });
@@ -47,7 +56,7 @@ export const button = (o: ButtonOptions): Raw => ({
     label: o.label,
     ...(o.url ? { url: o.url } : { custom_id: o.customId }),
     ...(o.disabled ? { disabled: true } : {}),
-    ...(o.emoji ? { emoji: { name: o.emoji } } : {}),
+    ...(o.emoji ? { emoji: emojiPayload(o.emoji) } : {}),
 });
 
 
@@ -70,7 +79,7 @@ export const menuItem = (i: MenuItem): Raw => ({
     style: i.url ? MENU_STYLE.Link : i.danger ? MENU_STYLE.Danger : MENU_STYLE.Default,
     ...(i.url ? { url: i.url } : { custom_id: i.customId }),
     ...(i.description ? { description: i.description.slice(0, 100) } : {}),
-    ...(i.emoji ? { emoji: { name: i.emoji } } : {}),
+    ...(i.emoji ? { emoji: emojiPayload(i.emoji) } : {}),
     ...(i.disabled ? { disabled: true } : {}),
 });
 

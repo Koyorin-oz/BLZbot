@@ -1006,6 +1006,21 @@ test('Rôle VIP : couleurs — format HEX, flèche du dégradé, règle « secon
     assert.equal(vip.isBooster({ premiumSince: null } as any), false);
 });
 
+test('Composants bruts : sérialise correctement les emojis personnalisés', () => {
+    const custom = '<:pencil:1585131040962387968>';
+    const animated = '<a:dance:1585131040962387969>';
+    assert.deepEqual((rawUi.button({ label: 'Modifier', customId: 'edit', emoji: custom }) as any).emoji, {
+        id: '1585131040962387968',
+        name: 'pencil',
+    });
+    assert.deepEqual((rawUi.menuItem({ label: 'Modifier', customId: 'edit', emoji: animated }) as any).emoji, {
+        id: '1585131040962387969',
+        name: 'dance',
+        animated: true,
+    });
+    assert.deepEqual((rawUi.button({ label: 'Lien', customId: 'link', emoji: '🔗' }) as any).emoji, { name: '🔗' });
+});
+
 test('Rôle VIP : la compression préserve la transparence des images', async () => {
     const { compressForRoleIcon } = require('../niveau/src/utils/image-compress') as typeof import('../niveau/src/utils/image-compress');
     const width = 512;
