@@ -456,7 +456,7 @@ client.on('interactionCreate', async interaction => {
     // Buttons and ticket overflow-menu actions (component type 26).
     const isTicketOverflowAction =
         interaction.isMessageComponent?.() &&
-        ['ticket_add', 'ticket_remove', 'ticket_private', 'ticket_delete'].includes(interaction.customId);
+        ['ticket_add', 'ticket_remove', 'ticket_private', 'ticket_close', 'ticket_delete'].includes(interaction.customId);
     if (interaction.isButton() || isTicketOverflowAction) {
         const customId = interaction.customId;
 

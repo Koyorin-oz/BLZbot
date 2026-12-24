@@ -19,9 +19,9 @@ function ticketReason({ openedBy, owner, createdAt }) {
     const timestamp = timestampSeconds(createdAt);
     const opener = userName(openedBy);
     const subject = openedBy.id === owner.id
-        ? `${opener} (\`${openedBy.id}\`)`
-        : `${opener} pour ${userName(owner)} (\`${owner.id}\`)`;
-    return `Ticket ouvert par ${subject} le <t:${timestamp}:D> à <t:${timestamp}:R>`;
+        ? `${opener} (${openedBy.id})`
+        : `${opener} pour ${userName(owner)} (${owner.id})`;
+    return `Ticket ouvert par ${subject} le <t:${timestamp}:D> (il y a <t:${timestamp}:R>)`;
 }
 
 function buildTicketTopic({ ticketId, openedBy, owner, createdAt }) {
@@ -42,17 +42,27 @@ function menuAction(customId, label, options = {}) {
     };
 }
 
-function overflowMenu() {
+function overflowMenu(staffControls, closeAction) {
+    const components = [];
+    if (staffControls) {
+        components.push(
+            menuAction('ticket_add', 'Ajouter'),
+            menuAction('ticket_remove', 'Retirer'),
+            menuAction('ticket_private', 'Ouvrir un fil staff'),
+        );
+    }
+    if (closeAction) {
+        components.push(menuAction('ticket_close', 'Fermer le ticket', { danger: true }));
+    }
+    if (staffControls) {
+        components.push(menuAction('ticket_delete', 'Supprimer', { danger: true, emoji: TRASH_EMOJI }));
+    }
+
     return {
         type: 25,
         groups: [{
             label: 'Gestion du ticket',
-            components: [
-                menuAction('ticket_add', 'Ajouter'),
-                menuAction('ticket_remove', 'Retirer'),
-                menuAction('ticket_private', 'Ouvrir un fil staff'),
-                menuAction('ticket_delete', 'Supprimer', { danger: true, emoji: TRASH_EMOJI }),
-            ],
+            components,
         }],
     };
 }
@@ -72,6 +82,7 @@ function buildTicketWelcome({
     staffRoleIds = [],
     body,
     staffControls = true,
+    closeAction = true,
     color,
 }) {
     const reason = ticketReason({ openedBy, owner, createdAt });
@@ -81,27 +92,15 @@ function buildTicketWelcome({
             : `Bonjour <@${owner.id}>, <@${openedBy.id}> a ouvert un ticket ${tierLabel(tier)} pour toi.\nExplique ta demande dans ce salon.`
     );
     const heading = `# Ticket ${tierLabel(tier)} #${ticketId}\n${reason}\n\n${welcome}`;
-    const children = [
-        staffControls
-            ? { type: 9, components: [textDisplay(heading)], accessory: overflowMenu() }
-            : textDisplay(heading),
-        { type: 14, divider: true, spacing: 1 },
-    ];
+    const hasOverflowMenu = staffControls || closeAction;
+    const children = [hasOverflowMenu
+        ? { type: 9, components: [textDisplay(heading)], accessory: overflowMenu(staffControls, closeAction) }
+        : textDisplay(heading)];
 
     if (staffRoleIds.length) {
-        children.push(textDisplay(staffRoleIds.map((id) => `<@&${id}>`).join(' ')));
         children.push({ type: 14, divider: true, spacing: 1 });
+        children.push(textDisplay(staffRoleIds.map((id) => `<@&${id}>`).join(' ')));
     }
-
-    children.push({
-        type: 1,
-        components: [{
-            type: 2,
-            style: 4,
-            custom_id: 'ticket_close',
-            label: 'Fermer',
-        }],
-    });
 
     const component = {
         type: 17,

@@ -56,6 +56,7 @@ const ticketPresentation = require('../modération/src/utils/ticket-presentation
         owner: { id: string; username: string };
         createdAt: string;
         staffRoleIds?: string[];
+        staffControls?: boolean;
     }) => { components: Array<{ toJSON(): Record<string, any> }>; flags: number };
 };
 
@@ -109,7 +110,7 @@ test('tickets : partage le sujet horodaté et le container V2 avec menu de gesti
     const timestamp = Math.floor(Date.parse(createdAt) / 1000);
     assert.equal(
         ticketPresentation.buildTicketTopic({ ticketId: '0007', openedBy, owner, createdAt }),
-        `Ticket ouvert par imroxxor pour imroxxir (\`member-id\`) le <t:${timestamp}:D> à <t:${timestamp}:R> - TICKET_ID:0007`,
+        `Ticket ouvert par imroxxor pour imroxxir (member-id) le <t:${timestamp}:D> (il y a <t:${timestamp}:R>) - TICKET_ID:0007`,
     );
 
     const payload = ticketPresentation.buildTicketWelcome({
@@ -127,12 +128,26 @@ test('tickets : partage le sujet horodaté et le container V2 avec menu de gesti
     assert.equal(container.components[0].accessory.type, 25);
     assert.deepEqual(
         container.components[0].accessory.groups[0].components.map((item: any) => item.custom_id),
-        ['ticket_add', 'ticket_remove', 'ticket_private', 'ticket_delete'],
+        ['ticket_add', 'ticket_remove', 'ticket_private', 'ticket_close', 'ticket_delete'],
     );
-    assert.deepEqual(container.components[0].accessory.groups[0].components[3].emoji, {
+    assert.deepEqual(container.components[0].accessory.groups[0].components[4].emoji, {
         id: '1585132653118496768',
         name: 'colored_trashcan',
     });
+    assert.equal(container.components[container.components.length - 1].type, 10);
+
+    const supportContainer = ticketPresentation.buildTicketWelcome({
+        ticketId: '0007',
+        tier: 'admin',
+        openedBy: owner,
+        owner,
+        createdAt,
+        staffControls: false,
+    }).components[0].toJSON();
+    assert.deepEqual(
+        supportContainer.components[0].accessory.groups[0].components.map((item: any) => item.custom_id),
+        ['ticket_close'],
+    );
 });
 
 test('rangs : table d\'XP', () => {
