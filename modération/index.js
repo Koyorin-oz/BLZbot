@@ -150,6 +150,7 @@ client.once('clientReady', async () => {
 
     // ⭐ NOUVEAU - Initialiser le Scheduler pour les votes automatiques et refresh des chances
     scheduler = new Scheduler(client, voteManager, dbManager);
+    require('./src/modules/giveaways').start(client);
 
     // ⭐ BLZ Staff Portal : rôles d'équipe gérés par le bot, stats, containers de sanctions, synchro avec le site (Cloudflare)
     require('./src/modules/staffPortal')
@@ -505,6 +506,10 @@ client.on('interactionCreate', async interaction => {
                 if (ticketHandler && ticketHandler.handleTicketButton) {
                     await ticketHandler.handleTicketButton(interaction, client);
                 }
+            }
+            // Interactions des giveaways
+            else if (customId.startsWith('giveaway_')) {
+                await require('./src/modules/giveaways').handleComponent(interaction, client);
             }
 
             // Boutons du formulaire de débannissement
@@ -953,6 +958,7 @@ process.on('unhandledRejection', (error) => {
 
 process.on('SIGINT', () => {
     console.log('\n🛑 Arrêt du bot...');
+    require('./src/modules/giveaways').close();
     dbManager.closeAll();
     client.destroy();
     process.exit(0);
