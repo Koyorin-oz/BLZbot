@@ -42,6 +42,22 @@ const permissionPlan = require('../modération/src/modules/staffPermissions').pe
 const ticketmodData = require('../modération/src/commands/ticketmod').data.toJSON() as {
     options: Array<{ name: string; required: boolean; choices?: Array<{ name: string; value: string }> }>;
 };
+const ticketPresentation = require('../modération/src/utils/ticket-presentation') as {
+    buildTicketTopic: (options: {
+        ticketId: string;
+        openedBy: { id: string; username: string };
+        owner: { id: string; username: string };
+        createdAt: string;
+    }) => string;
+    buildTicketWelcome: (options: {
+        ticketId: string;
+        tier: 'admin' | 'moderation';
+        openedBy: { id: string; username: string };
+        owner: { id: string; username: string };
+        createdAt: string;
+        staffRoleIds?: string[];
+    }) => { components: Array<{ toJSON(): Record<string, any> }>; flags: number };
+};
 
 const noQuestRewards = (id: string) => db.prepare('DELETE FROM quest_state WHERE user_id = ?').run(id);
 
@@ -84,6 +100,39 @@ test('/ticketmod : l’utilisateur et le type de ticket sont requis', () => {
         { name: 'Ticket Admin', value: 'admin' },
         { name: 'Ticket Modération', value: 'moderation' },
     ]);
+});
+
+test('tickets : partage le sujet horodaté et le container V2 avec menu de gestion', () => {
+    const openedBy = { id: 'staff-id', username: 'imroxxor' };
+    const owner = { id: 'member-id', username: 'imroxxir' };
+    const createdAt = '2026-12-24T00:00:00.000Z';
+    const timestamp = Math.floor(Date.parse(createdAt) / 1000);
+    assert.equal(
+        ticketPresentation.buildTicketTopic({ ticketId: '0007', openedBy, owner, createdAt }),
+        `Ticket ouvert par imroxxor pour imroxxir (\`member-id\`) le <t:${timestamp}:D> à <t:${timestamp}:R> - TICKET_ID:0007`,
+    );
+
+    const payload = ticketPresentation.buildTicketWelcome({
+        ticketId: '0007',
+        tier: 'admin',
+        openedBy,
+        owner,
+        createdAt,
+        staffRoleIds: ['admin-role'],
+    });
+    const container = payload.components[0].toJSON();
+    assert.equal(container.type, 17);
+    assert.equal(payload.flags & 32768, 32768);
+    assert.equal(container.components[0].type, 9);
+    assert.equal(container.components[0].accessory.type, 25);
+    assert.deepEqual(
+        container.components[0].accessory.groups[0].components.map((item: any) => item.custom_id),
+        ['ticket_add', 'ticket_remove', 'ticket_private', 'ticket_delete'],
+    );
+    assert.deepEqual(container.components[0].accessory.groups[0].components[3].emoji, {
+        id: '1585132653118496768',
+        name: 'colored_trashcan',
+    });
 });
 
 test('rangs : table d\'XP', () => {
@@ -1565,6 +1614,19 @@ test('Menu ⋯ : l’interaction « component_type 26 » ignorée par discord.js
     assert.equal(got[0].componentType, 26);
     assert.equal(got[0].isMessageComponent(), true);
     assert.equal(got[0].user.id, '77');
+
+    const moderationRawEvent = require('../modération/src/events/raw');
+    const moderationClient: any = new DjsClient({ intents: [GatewayIntentBits.Guilds] });
+    const moderationInteractions: any[] = [];
+    moderationClient.on(DjsEvents.InteractionCreate, (interaction: any) => moderationInteractions.push(interaction));
+    moderationRawEvent.execute(
+        { t: 'INTERACTION_CREATE', d: { ...d, data: { ...d.data, custom_id: 'ticket_add' } } },
+        0,
+        { client: moderationClient },
+    );
+    assert.equal(moderationInteractions.length, 1);
+    assert.equal(moderationInteractions[0].customId, 'ticket_add');
+    assert.equal(moderationInteractions[0].componentType, 26);
 });
 
 test('Rôle VIP : un nom ne peut pas imiter un rang, un rôle de Noël ou un autre rôle du serveur', async () => {

@@ -18,6 +18,7 @@ const path = require('path');
 const CONFIG = require('../config.js');
 const { BLZ_EMBED_STRIP_HEX } = require(path.join(__dirname, '..', '..', '..', 'blz-embed-theme'));
 const ticketManager = require('../modules/tickets.js');
+const { buildTicketTopic, buildTicketWelcome } = require('../utils/ticket-presentation');
 const { syncTicketBridgeOnClose, deleteBridgeSibling } = require('./ticketBridge');
 const {
     buildMainStaffOverwrites,
@@ -91,62 +92,49 @@ async function createBridgedTicketFromSupport(interaction, config, client, tier)
         supportChannelId: supportChannel.id,
         ticketType: tier,
     });
+    const ticket = ticketManager.getTicket(ticketId);
 
     const channelSlug = `ticket-${tierPrefix(tier)}-${ticketId}`;
-    const topicSupport = `Ticket ${tierLabel(tier)} — ${interaction.user.tag} (ID:${userId}) - TICKET_ID:${ticketId}`;
-    const topicMain = `Ticket ${tierLabel(tier)} bridge — demandeur: ${interaction.user.tag} (${userId}) - TICKET_ID:${ticketId}`;
+    const topic = buildTicketTopic({
+        ticketId,
+        openedBy: interaction.user,
+        owner: interaction.user,
+        createdAt: ticket.createdAt,
+    });
 
-    await supportChannel.edit({ name: channelSlug, topic: topicSupport });
-    await mainChannel.edit({ name: channelSlug, topic: topicMain });
+    await supportChannel.edit({ name: channelSlug, topic });
+    await mainChannel.edit({ name: channelSlug, topic });
 
     const supportUrl = `https://discord.com/channels/${interaction.guildId}/${supportChannel.id}`;
 
-    const embedSupport = new EmbedBuilder()
-        .setTitle(`Ticket ${tierLabel(tier)} #${ticketId}`)
-        .setDescription(
+    await supportChannel.send(buildTicketWelcome({
+        ticketId,
+        tier,
+        openedBy: interaction.user,
+        owner: interaction.user,
+        createdAt: ticket.createdAt,
+        color: config.EMBED_COLOR,
+        staffControls: false,
+        body:
             `Ticket **${tierLabel(tier)}** ouvert.\n\n` +
-                'Écris ici : les messages partent vers le staff sur le serveur principal.\n' +
-                'Les réponses du staff reviennent ici via le bot.'
-        )
-        .setColor(config.EMBED_COLOR || BLZ_EMBED_STRIP_HEX)
-        .setFooter({ text: `ID: ${ticketId} · ${tierLabel(tier)} · support` })
-        .setTimestamp();
+            'Écris ici : les messages partent vers le staff sur le serveur principal.\n' +
+            'Les réponses du staff reviennent ici via le bot.',
+    }));
 
-    const rowSupport = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('ticket_close').setLabel('Fermer').setStyle(ButtonStyle.Danger)
-    );
-
-    await supportChannel.send({ embeds: [embedSupport], components: [rowSupport] });
-
-    const embedMain = new EmbedBuilder()
-        .setTitle(`Ticket ${tierLabel(tier)} #${ticketId}`)
-        .setDescription(
+    const staffRoleIds = getStaffRoleIdsForTier(config, tier);
+    const welcomeMain = await mainChannel.send(buildTicketWelcome({
+        ticketId,
+        tier,
+        openedBy: interaction.user,
+        owner: interaction.user,
+        createdAt: ticket.createdAt,
+        staffRoleIds,
+        color: config.EMBED_COLOR,
+        body:
             `Ticket **${tierLabel(tier)}** ouvert depuis le serveur support.\n\n` +
-                `Salon membre : ${supportUrl}\n\n` +
-                'Le membre ne voit pas ce salon. Réponds ici pour lui répondre sur le support.'
-        )
-        .setColor(config.EMBED_COLOR || BLZ_EMBED_STRIP_HEX)
-        .addFields(
-            { name: 'Type', value: tierLabel(tier), inline: true },
-            { name: 'Demandeur', value: `<@${userId}> (\`${userId}\`)`, inline: false },
-            { name: 'Lien salon membre', value: supportUrl, inline: false }
-        )
-        .setFooter({ text: `ID: ${ticketId} · ${mainGuild.name}` })
-        .setTimestamp();
-
-    const rowMain = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('ticket_add').setLabel('Ajouter').setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId('ticket_remove').setLabel('Retirer').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('ticket_private').setLabel('Fil staff').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('ticket_close').setLabel('Fermer').setStyle(ButtonStyle.Danger)
-    );
-
-    const staffPing = buildRolePingContent(getStaffRoleIdsForTier(config, tier));
-    const welcomeMain = await mainChannel.send({
-        content: staffPing,
-        embeds: [embedMain],
-        components: [rowMain],
-    });
+            `Salon membre : ${supportUrl}\n\n` +
+            'Le membre ne voit pas ce salon. Réponds ici pour lui répondre sur le support.',
+    }));
     await welcomeMain.pin().catch(() => null);
 
     await interaction.editReply({
@@ -374,49 +362,28 @@ async function handleCreateTicket(interaction) {
 
         // Créer le ticket dans le manager et obtenir l'ID
         const ticketId = ticketManager.createTicket(userId, ticketChannel.id, { ticketType: tier });
+        const ticket = ticketManager.getTicket(ticketId);
 
         await ticketChannel.edit({
             name: `ticket-${tierPrefix(tier)}-${ticketId}`,
-            topic: `Ticket ${tierLabel(tier)} — ${interaction.user.tag} (ID:${userId}) - TICKET_ID:${ticketId}`,
+            topic: buildTicketTopic({
+                ticketId,
+                openedBy: interaction.user,
+                owner: interaction.user,
+                createdAt: ticket.createdAt,
+            }),
         });
 
-        const staffPing = buildRolePingContent(getStaffRoleIdsForTier(config, tier));
-        const ticketEmbed = new EmbedBuilder()
-            .setTitle(`Ticket ${tierLabel(tier)} #${ticketId}`)
-            .setDescription(
-                `Ticket **${tierLabel(tier)}** ouvert.\n\n` +
-                `Bienvenue <@${userId}> sur ton ticket.\n` +
-                'Explique ta demande dans ce salon.'
-            )
-            .setColor(config.EMBED_COLOR || BLZ_EMBED_STRIP_HEX)
-            .setFooter({ text: `ID: ${ticketId} · ${tierLabel(tier)}` })
-            .setTimestamp();
-
-        // Boutons de gestion (sans Transcript - il apparaîtra à la fermeture)
-        const row = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-                .setCustomId('ticket_add')
-                .setLabel('Ajouter')
-                .setStyle(ButtonStyle.Success),
-            new ButtonBuilder()
-                .setCustomId('ticket_remove')
-                .setLabel('Retirer')
-                .setStyle(ButtonStyle.Secondary),
-            new ButtonBuilder()
-                .setCustomId('ticket_private')
-                .setLabel('Fil staff')
-                .setStyle(ButtonStyle.Primary),
-            new ButtonBuilder()
-                .setCustomId('ticket_close')
-                .setLabel('Fermer')
-                .setStyle(ButtonStyle.Danger)
-        );
-
-        const welcomeMsg = await ticketChannel.send({
-            content: `${staffPing} <@${userId}>`, 
-            embeds: [ticketEmbed],
-            components: [row],
-        });
+        const staffRoleIds = getStaffRoleIdsForTier(config, tier);
+        const welcomeMsg = await ticketChannel.send(buildTicketWelcome({
+            ticketId,
+            tier,
+            openedBy: interaction.user,
+            owner: interaction.user,
+            createdAt: ticket.createdAt,
+            staffRoleIds,
+            color: config.EMBED_COLOR,
+        }));
 
         await welcomeMsg.pin().catch(() => { });
 

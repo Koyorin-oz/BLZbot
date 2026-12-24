@@ -1,19 +1,12 @@
 const {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
     ChannelType,
-    ContainerBuilder,
-    MessageFlags,
     PermissionFlagsBits,
     SlashCommandBuilder,
-    TextDisplayBuilder,
-    SeparatorBuilder,
-    SeparatorSpacingSize,
 } = require('discord.js');
 const CONFIG = require('../config');
 const ticketManager = require('../modules/tickets');
-const { buildRolePingContent, getStaffRoleIdsForTier, tierLabel, tierPrefix } = require('../utils/ticket-access');
+const { getStaffRoleIdsForTier, tierLabel, tierPrefix } = require('../utils/ticket-access');
+const { buildTicketTopic, buildTicketWelcome } = require('../utils/ticket-presentation');
 
 const REQUESTER_PERMISSIONS = [
     PermissionFlagsBits.ViewChannel,
@@ -101,42 +94,26 @@ module.exports = {
 
             channel = await interaction.guild.channels.create(createOptions);
             ticketId = ticketManager.createTicket(target.id, channel.id, { ticketType: tier });
+            const ticket = ticketManager.getTicket(ticketId);
             await channel.edit({
                 name: `ticket-${tierPrefix(tier)}-${ticketId}`,
-                topic: `Ticket ${tierLabel(tier)} — ouvert par ${interaction.user.tag} pour ${target.user.tag} (${target.id}) - TICKET_ID:${ticketId}`,
+                topic: buildTicketTopic({
+                    ticketId,
+                    openedBy: interaction.user,
+                    owner: target.user,
+                    createdAt: ticket.createdAt,
+                }),
             });
 
-            const staffPing = buildRolePingContent(staffRoleIds);
-            const container = new ContainerBuilder()
-                .addTextDisplayComponents(
-                    new TextDisplayBuilder().setContent(`# Ticket ${tierLabel(tier)} #${ticketId}`),
-                )
-                .addSeparatorComponents(
-                    new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small),
-                )
-                .addTextDisplayComponents(
-                    new TextDisplayBuilder().setContent(
-                        `Bonjour <@${target.id}>, <@${staffMember.id}> a ouvert un ticket **${tierLabel(tier)}** pour toi.\n` +
-                            'Explique ta demande ici afin que l’équipe puisse t’aider.',
-                    ),
-                );
-            if (staffPing) {
-                container.addTextDisplayComponents(new TextDisplayBuilder().setContent(staffPing));
-            }
-            container.addActionRowComponents(
-                new ActionRowBuilder().addComponents(
-                    new ButtonBuilder()
-                        .setCustomId('ticket_close')
-                        .setLabel('Fermer')
-                        .setStyle(ButtonStyle.Danger),
-                    ),
-                );
-
-            await channel.send({
-                components: [container],
-                flags: MessageFlags.IsComponentsV2,
-                allowedMentions: { users: [...new Set([target.id, staffMember.id])], roles: staffRoleIds },
-            });
+            await channel.send(buildTicketWelcome({
+                ticketId,
+                tier,
+                openedBy: interaction.user,
+                owner: target.user,
+                createdAt: ticket.createdAt,
+                staffRoleIds,
+                color: CONFIG.TICKETS.EMBED_COLOR,
+            }));
             await interaction.editReply({ content: `✅ Ticket créé pour <@${target.id}> : ${channel}` });
         } catch (error) {
             console.error('[Tickets/ticketmod] Erreur de création:', error);
