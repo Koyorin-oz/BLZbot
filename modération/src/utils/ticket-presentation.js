@@ -1,13 +1,6 @@
 'use strict';
 
-const {
-    ActionRowBuilder,
-    ButtonBuilder,
-    ButtonStyle,
-    ContainerBuilder,
-    MessageFlags,
-    TextDisplayBuilder,
-} = require('discord.js');
+const { MessageFlags } = require('discord.js');
 const { tierLabel } = require('./ticket-access');
 
 function userName(user) {
@@ -26,7 +19,7 @@ function ticketReason({ openedBy, owner, createdAt }) {
     const subject = openedBy.id === owner.id
         ? `${opener} (${openedBy.id})`
         : `${opener} pour ${userName(owner)} (${owner.id})`;
-    return `Ticket ouvert par ${subject} le <t:${timestamp}:D> (il y a <t:${timestamp}:R>)`;
+    return `Ticket ouvert par ${subject} le <t:${timestamp}:D> (<t:${timestamp}:R>)`;
 }
 
 function buildTicketTopic({ ticketId, openedBy, owner, createdAt }) {
@@ -47,7 +40,17 @@ function menuAction(customId, label, options = {}) {
     };
 }
 
-function overflowMenu(staffControls, closeAction) {
+function overflowMenu(actions) {
+    return {
+        type: 25,
+        groups: [{
+            label: 'Gestion du ticket',
+            components: actions,
+        }],
+    };
+}
+
+function ticketManagementActions(staffControls, closeAction) {
     const components = [];
     if (staffControls) {
         components.push(
@@ -59,13 +62,7 @@ function overflowMenu(staffControls, closeAction) {
     if (closeAction) {
         components.push(menuAction('ticket_close', 'Fermer le ticket', { danger: true }));
     }
-    return {
-        type: 25,
-        groups: [{
-            label: 'Gestion du ticket',
-            components,
-        }],
-    };
+    return components;
 }
 
 function accentColor(color) {
@@ -75,34 +72,31 @@ function accentColor(color) {
 }
 
 function buildTicketClosedMessage({ closedById, ownerId, color }) {
-    const actions = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-            .setCustomId('ticket_transcript')
-            .setLabel('Transcript')
-            .setStyle(ButtonStyle.Primary),
-        new ButtonBuilder()
-            .setCustomId('ticket_delete')
-            .setLabel('Supprimer')
-            .setStyle(ButtonStyle.Danger)
-            .setEmoji({ id: '1585132653118496768', name: 'colored_trashcan' }),
-        new ButtonBuilder()
-            .setCustomId('ticket_delete_transcript')
-            .setLabel('Supprimer + transcript')
-            .setStyle(ButtonStyle.Danger)
-            .setEmoji({ id: '1585132653118496768', name: 'colored_trashcan' }),
-    );
-    const container = new ContainerBuilder()
-        .setAccentColor(accentColor(color))
-        .addTextDisplayComponents(
-            new TextDisplayBuilder().setContent(
-                `## Ticket fermé\nCe ticket a été fermé par <@${closedById}>.\n` +
-                `L'utilisateur <@${ownerId}> ne peut plus voir ce salon.`,
-            ),
-        )
-        .addActionRowComponents(actions);
-
     return {
-        components: [container],
+        components: [{
+            toJSON: () => ({
+                type: 17,
+                accent_color: accentColor(color),
+                components: [{
+                    type: 9,
+                    components: [textDisplay(
+                        `## Ticket fermé\nCe ticket a été fermé par <@${closedById}>.\n` +
+                        `L'utilisateur <@${ownerId}> ne peut plus voir ce salon.`,
+                    )],
+                    accessory: overflowMenu([
+                        menuAction('ticket_transcript', 'Transcript'),
+                        menuAction('ticket_delete', 'Supprimer', {
+                            danger: true,
+                            emoji: { id: '1585132653118496768', name: 'colored_trashcan' },
+                        }),
+                        menuAction('ticket_delete_transcript', 'Supprimer + transcript', {
+                            danger: true,
+                            emoji: { id: '1585132653118496768', name: 'colored_trashcan' },
+                        }),
+                    ]),
+                }],
+            }),
+        }],
         flags: MessageFlags.IsComponentsV2,
     };
 }
@@ -128,7 +122,11 @@ function buildTicketWelcome({
     const heading = `# Ticket ${tierLabel(tier)} #${ticketId}\n${reason}\n\n${welcome}`;
     const hasOverflowMenu = staffControls || closeAction;
     const children = [hasOverflowMenu
-        ? { type: 9, components: [textDisplay(heading)], accessory: overflowMenu(staffControls, closeAction) }
+        ? {
+            type: 9,
+            components: [textDisplay(heading)],
+            accessory: overflowMenu(ticketManagementActions(staffControls, closeAction)),
+        }
         : textDisplay(heading)];
 
     if (staffRoleIds.length) {

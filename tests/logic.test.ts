@@ -149,7 +149,9 @@ test('tickets : partage le sujet horodaté et le container V2 avec menu de gesti
         supportContainer.components[0].accessory.groups[0].components.map((item: any) => item.custom_id),
         ['ticket_close'],
     );
+});
 
+test('ticket fermé : actions Transcript et suppression dans le menu overflow', () => {
     const closedPayload = ticketPresentation.buildTicketClosedMessage({
         closedById: 'staff-id',
         ownerId: 'member-id',
@@ -158,10 +160,16 @@ test('tickets : partage le sujet horodaté et le container V2 avec menu de gesti
     const closedContainer = closedPayload.components[0].toJSON();
     assert.equal(closedPayload.flags & 32768, 32768);
     assert.equal(closedContainer.type, 17);
-    assert.match(closedContainer.components[0].content, /Ticket fermé/);
+    assert.equal(closedContainer.components[0].type, 9);
+    assert.match(closedContainer.components[0].components[0].content, /Ticket fermé/);
+    assert.equal(closedContainer.components[0].accessory.type, 25);
     assert.deepEqual(
-        closedContainer.components[1].components.map((button: any) => button.custom_id),
+        closedContainer.components[0].accessory.groups[0].components.map((action: any) => action.custom_id),
         ['ticket_transcript', 'ticket_delete', 'ticket_delete_transcript'],
+    );
+    assert.deepEqual(
+        closedContainer.components[0].accessory.groups[0].components[1].emoji,
+        { id: '1585132653118496768', name: 'colored_trashcan' },
     );
 });
 
