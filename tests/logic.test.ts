@@ -32,8 +32,59 @@ const activity = require('../niveau/src/services/activity') as typeof import('..
 const mini = require('../niveau/src/services/minigames') as typeof import('../niveau/src/services/minigames');
 const errorReports = require('../niveau/src/services/error-reports') as typeof import('../niveau/src/services/error-reports');
 const db = require('../niveau/src/database/database') as import('better-sqlite3').Database;
+const { PermissionFlagsBits } = require('discord.js') as typeof import('discord.js');
+const permissionPlan = require('../modération/src/modules/staffPermissions').permissionPlan as (
+    bitfield: bigint,
+) => {
+    display: { has(permission: bigint): boolean };
+    connected: { has(permission: bigint): boolean };
+} | null;
+const ticketmodData = require('../modération/src/commands/ticketmod').data.toJSON() as {
+    options: Array<{ name: string; required: boolean; choices?: Array<{ name: string; value: string }> }>;
+};
 
 const noQuestRewards = (id: string) => db.prepare('DELETE FROM quest_state WHERE user_id = ?').run(id);
+
+test('permissions staff : le rôle d’affichage conserve les autres droits et le rôle connecté ne reçoit que les droits ciblés', () => {
+    const elevated = [
+        PermissionFlagsBits.BanMembers,
+        PermissionFlagsBits.KickMembers,
+        PermissionFlagsBits.ModerateMembers,
+        PermissionFlagsBits.ManageGuild,
+        PermissionFlagsBits.ManageRoles,
+    ];
+    const original = [
+        ...elevated,
+        PermissionFlagsBits.ViewChannel,
+        PermissionFlagsBits.SendMessages,
+    ].reduce((permissions, flag) => permissions | flag, 0n);
+    const plan = permissionPlan(original);
+
+    assert.ok(plan);
+    for (const flag of elevated) {
+        assert.equal(plan.display.has(flag), false);
+        assert.equal(plan.connected.has(flag), true);
+    }
+    assert.equal(plan.display.has(PermissionFlagsBits.ViewChannel), true);
+    assert.equal(plan.display.has(PermissionFlagsBits.SendMessages), true);
+    assert.equal(plan.connected.has(PermissionFlagsBits.ViewChannel), false);
+    assert.equal(plan.connected.has(PermissionFlagsBits.SendMessages), false);
+    assert.equal(permissionPlan(PermissionFlagsBits.Administrator), null);
+});
+
+test('/ticketmod : l’utilisateur et le type de ticket sont requis', () => {
+    assert.deepEqual(
+        ticketmodData.options.map(({ name, required }) => ({ name, required })),
+        [
+            { name: 'utilisateur', required: true },
+            { name: 'type', required: true },
+        ],
+    );
+    assert.deepEqual(ticketmodData.options[1].choices?.map(({ name, value }) => ({ name, value })), [
+        { name: 'Ticket Admin', value: 'admin' },
+        { name: 'Ticket Modération', value: 'moderation' },
+    ]);
+});
 
 test('rangs : table d\'XP', () => {
     assert.equal(ranks.totalXpToReach(500), 3_022_275); // (la doc annonçait 3 052 125 : erreur de calcul)

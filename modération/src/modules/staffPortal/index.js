@@ -13,6 +13,7 @@ const sanctions = require('./sanctions');
 const stats = require('./stats');
 const actions = require('./actions');
 const roleGuard = require('./roleGuard');
+const staffPermissions = require('../staffPermissions');
 
 const kv = { get: kvGet, set: kvSet };
 const log = (...a) => console.log('[StaffPortal]', ...a);
@@ -72,9 +73,10 @@ function diagnose(guild) {
 }
 
 /** Charge les membres, importe la référence, arme le guard. Réessaie tant que Discord ne répond pas. */
-async function startRoleSystem(guild, logToChannel, attempt = 1) {
+async function startRoleSystem(guild, logToChannel, attempt = 1, permissionRoles = null) {
     try {
         const members = await guild.members.fetch({ time: 180_000 });
+        await permissionRoles?.syncMembers(members);
         await ranks.importBaselineIfNeeded(guild, kv, members);
         const fixed = await ranks.reconcileAll(guild, members);
         if (fixed) log(`${fixed} membre(s) remis en conformité au démarrage.`);
@@ -86,7 +88,7 @@ async function startRoleSystem(guild, logToChannel, attempt = 1) {
     } catch (error) {
         const wait = Math.min(300, 30 * attempt);
         warn(`Chargement des membres impossible (${error.message || error}). Role guard NON actif, nouvel essai dans ${wait}s.`);
-        setTimeout(() => startRoleSystem(guild, logToChannel, attempt + 1), wait * 1000).unref?.();
+        setTimeout(() => startRoleSystem(guild, logToChannel, attempt + 1, permissionRoles), wait * 1000).unref?.();
     }
 }
 
@@ -107,6 +109,7 @@ async function init(client, { dbManager }) {
 
     const problems = diagnose(guild);
     log(problems ? `${problems} problème(s) de configuration détecté(s) (voir ci-dessus).` : 'Configuration OK.');
+    const permissionRoles = await staffPermissions.install(client, guild);
 
     const logToChannel = (content) => {
         const channel = guild.channels.cache.get(CONFIG.LOGS_CHANNEL_ID);
@@ -115,7 +118,7 @@ async function init(client, { dbManager }) {
 
     if (cfg.ladderConfigured()) {
         roleGuard.install(client, logToChannel); // les listeners restent inactifs tant que le guard n'est pas armé
-        await startRoleSystem(guild, logToChannel);
+        await startRoleSystem(guild, logToChannel, 1, permissionRoles);
     } else {
         warn('STAFF_ROLE_* incomplets : gestion des rôles et role guard désactivés.');
     }

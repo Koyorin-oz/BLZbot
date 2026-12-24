@@ -25,6 +25,15 @@ export async function handleComponent(interaction: Incoming): Promise<void> {
     const channel = room ? ((await interaction.guild?.channels.fetch(channelId).catch(() => null)) as VoiceBasedChannel | null) : null;
     if (!room || !channel?.isVoiceBased()) { await interaction.reply(fail('Ce salon n’existe plus.') as never); return; }
     const isOwner = interaction.user.id === room.owner_id;
+    if (kind === 'button' && interaction.isButton() && action === 'transfer' && !isOwner) {
+        if (channel.members.has(room.owner_id)) {
+            await interaction.reply(fail('Le propriétaire est toujours dans le salon vocal.') as never);
+            return;
+        }
+        await interaction.deferUpdate();
+        await transferOwnership(channel, interaction.user.id);
+        return;
+    }
     if (!isOwner && !interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels)) {
         await interaction.reply(fail('Seul le propriétaire du salon peut utiliser ce panneau.') as never);
         return;

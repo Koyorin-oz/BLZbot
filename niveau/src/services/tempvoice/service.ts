@@ -147,11 +147,10 @@ export async function transferOwnership(channel: VoiceBasedChannel, newOwnerId: 
     const room = getRoom(channel.id);
     if (!room) return;
     const guild = channel.guild;
-    await channel.permissionOverwrites.delete(room.owner_id).catch(() => null);
     await channel.permissionOverwrites.set([
         ...channel.permissionOverwrites.cache.filter((o) => o.id !== room.owner_id && o.id !== newOwnerId).map((o) => ({ id: o.id, allow: o.allow, deny: o.deny })),
         ...roomOverwrites(guild, newOwnerId).filter((o) => o.id === newOwnerId),
-    ]).catch((e: Error) => logger.warn(`[tempvoice] transfert : ${e.message}`));
+    ], 'Temp Voice — transfert de propriété');
     db.prepare('UPDATE tempvoice_rooms SET owner_id = ? WHERE channel_id = ?').run(newOwnerId, channel.id);
     await refreshPanel(channel);
 }
