@@ -1,9 +1,14 @@
 'use strict';
 
-const { MessageFlags } = require('discord.js');
+const {
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    ContainerBuilder,
+    MessageFlags,
+    TextDisplayBuilder,
+} = require('discord.js');
 const { tierLabel } = require('./ticket-access');
-
-const TRASH_EMOJI = { id: '1585132653118496768', name: 'colored_trashcan' };
 
 function userName(user) {
     return user?.username || user?.user?.username || user?.displayName || 'Utilisateur';
@@ -54,10 +59,6 @@ function overflowMenu(staffControls, closeAction) {
     if (closeAction) {
         components.push(menuAction('ticket_close', 'Fermer le ticket', { danger: true }));
     }
-    if (staffControls) {
-        components.push(menuAction('ticket_delete', 'Supprimer', { danger: true, emoji: TRASH_EMOJI }));
-    }
-
     return {
         type: 25,
         groups: [{
@@ -71,6 +72,39 @@ function accentColor(color) {
     if (typeof color === 'number' && Number.isFinite(color)) return color;
     const hex = String(color || '').replace(/^#/, '');
     return /^[\da-f]{6}$/i.test(hex) ? Number.parseInt(hex, 16) : 0x5865f2;
+}
+
+function buildTicketClosedMessage({ closedById, ownerId, color }) {
+    const actions = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+            .setCustomId('ticket_transcript')
+            .setLabel('Transcript')
+            .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+            .setCustomId('ticket_delete')
+            .setLabel('Supprimer')
+            .setStyle(ButtonStyle.Danger)
+            .setEmoji({ id: '1585132653118496768', name: 'colored_trashcan' }),
+        new ButtonBuilder()
+            .setCustomId('ticket_delete_transcript')
+            .setLabel('Supprimer + transcript')
+            .setStyle(ButtonStyle.Danger)
+            .setEmoji({ id: '1585132653118496768', name: 'colored_trashcan' }),
+    );
+    const container = new ContainerBuilder()
+        .setAccentColor(accentColor(color))
+        .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+                `## Ticket fermé\nCe ticket a été fermé par <@${closedById}>.\n` +
+                `L'utilisateur <@${ownerId}> ne peut plus voir ce salon.`,
+            ),
+        )
+        .addActionRowComponents(actions);
+
+    return {
+        components: [container],
+        flags: MessageFlags.IsComponentsV2,
+    };
 }
 
 function buildTicketWelcome({
@@ -118,4 +152,9 @@ function buildTicketWelcome({
     };
 }
 
-module.exports = { buildTicketTopic, buildTicketWelcome, ticketReason };
+module.exports = {
+    buildTicketTopic,
+    buildTicketClosedMessage,
+    buildTicketWelcome,
+    ticketReason,
+};

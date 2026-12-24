@@ -18,7 +18,11 @@ const path = require('path');
 const CONFIG = require('../config.js');
 const { BLZ_EMBED_STRIP_HEX } = require(path.join(__dirname, '..', '..', '..', 'blz-embed-theme'));
 const ticketManager = require('../modules/tickets.js');
-const { buildTicketTopic, buildTicketWelcome } = require('../utils/ticket-presentation');
+const {
+    buildTicketTopic,
+    buildTicketClosedMessage,
+    buildTicketWelcome,
+} = require('../utils/ticket-presentation');
 const { syncTicketBridgeOnClose, deleteBridgeSibling } = require('./ticketBridge');
 const {
     buildMainStaffOverwrites,
@@ -497,35 +501,11 @@ async function handleCloseConfirm(interaction, client) {
 
         ticketManager.updateTicketStatus(ticketId, 'closed');
 
-        // Message de fermeture avec boutons Transcript + Supprimer
-        const closedEmbed = new EmbedBuilder()
-            .setTitle('Ticket fermé')
-            .setDescription(
-                `Ce ticket a été fermé par <@${interaction.user.id}>.\n` +
-                `L'utilisateur <@${ticket.owner}> ne peut plus voir ce canal.`
-            )
-            .setColor('#FF6B6B')
-            .setTimestamp();
-
-        const closedRow = new ActionRowBuilder().addComponents(
-            new ButtonBuilder()
-                .setCustomId('ticket_transcript')
-                .setLabel('Transcript')
-                .setStyle(ButtonStyle.Primary),
-            new ButtonBuilder()
-                .setCustomId('ticket_delete')
-                .setLabel('Supprimer')
-                .setStyle(ButtonStyle.Danger),
-            new ButtonBuilder()
-                .setCustomId('ticket_delete_transcript')
-                .setLabel('Supprimer + transcript')
-                .setStyle(ButtonStyle.Danger)
-        );
-
-        await interaction.channel.send({
-            embeds: [closedEmbed],
-            components: [closedRow]
-        });
+        await interaction.channel.send(buildTicketClosedMessage({
+            closedById: interaction.user.id,
+            ownerId: ticket.owner,
+            color: CONFIG.TICKETS.EMBED_COLOR || BLZ_EMBED_STRIP_HEX,
+        }));
 
         // Log la fermeture
         if (CONFIG.TICKETS?.LOG_CHANNEL_ID) {

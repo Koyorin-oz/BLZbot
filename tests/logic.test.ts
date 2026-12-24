@@ -49,6 +49,11 @@ const ticketPresentation = require('../modération/src/utils/ticket-presentation
         owner: { id: string; username: string };
         createdAt: string;
     }) => string;
+    buildTicketClosedMessage: (options: {
+        closedById: string;
+        ownerId: string;
+        color: string;
+    }) => { components: Array<{ toJSON(): Record<string, any> }>; flags: number };
     buildTicketWelcome: (options: {
         ticketId: string;
         tier: 'admin' | 'moderation';
@@ -128,12 +133,8 @@ test('tickets : partage le sujet horodaté et le container V2 avec menu de gesti
     assert.equal(container.components[0].accessory.type, 25);
     assert.deepEqual(
         container.components[0].accessory.groups[0].components.map((item: any) => item.custom_id),
-        ['ticket_add', 'ticket_remove', 'ticket_private', 'ticket_close', 'ticket_delete'],
+        ['ticket_add', 'ticket_remove', 'ticket_private', 'ticket_close'],
     );
-    assert.deepEqual(container.components[0].accessory.groups[0].components[4].emoji, {
-        id: '1585132653118496768',
-        name: 'colored_trashcan',
-    });
     assert.equal(container.components[container.components.length - 1].type, 10);
 
     const supportContainer = ticketPresentation.buildTicketWelcome({
@@ -147,6 +148,20 @@ test('tickets : partage le sujet horodaté et le container V2 avec menu de gesti
     assert.deepEqual(
         supportContainer.components[0].accessory.groups[0].components.map((item: any) => item.custom_id),
         ['ticket_close'],
+    );
+
+    const closedPayload = ticketPresentation.buildTicketClosedMessage({
+        closedById: 'staff-id',
+        ownerId: 'member-id',
+        color: '#123456',
+    });
+    const closedContainer = closedPayload.components[0].toJSON();
+    assert.equal(closedPayload.flags & 32768, 32768);
+    assert.equal(closedContainer.type, 17);
+    assert.match(closedContainer.components[0].content, /Ticket fermé/);
+    assert.deepEqual(
+        closedContainer.components[1].components.map((button: any) => button.custom_id),
+        ['ticket_transcript', 'ticket_delete', 'ticket_delete_transcript'],
     );
 });
 

@@ -103,10 +103,11 @@ function loadEvents() {
 
         const event = require(`./src/events/${file}`);
         if (event.name && event.execute) {
+            const eventContext = { dbManager, voteManager, snipeManager, recruitmentManager, config, client };
             if (event.once) {
-                client.once(event.name, (...args) => event.execute(...args, { dbManager, voteManager, snipeManager, recruitmentManager, config }));
+                client.once(event.name, (...args) => event.execute(...args, eventContext));
             } else {
-                client.on(event.name, (...args) => event.execute(...args, { dbManager, voteManager, snipeManager, recruitmentManager, config }));
+                client.on(event.name, (...args) => event.execute(...args, eventContext));
             }
             loaded++;
             if (!BLZ_COMPACT) console.log(`✓ Événement chargé: ${event.name}`);
