@@ -26,6 +26,10 @@ export async function handleComponent(interaction: Incoming): Promise<void> {
     if (!room || !channel?.isVoiceBased()) { await interaction.reply(fail('Ce salon n’existe plus.') as never); return; }
     const isOwner = interaction.user.id === room.owner_id;
     if (kind === 'button' && interaction.isButton() && action === 'transfer' && !isOwner) {
+        if (!channel.members.has(interaction.user.id)) {
+            await interaction.reply(fail('Tu dois être dans le salon pour transférer la propriété.') as never);
+            return;
+        }
         if (channel.members.has(room.owner_id)) {
             await interaction.reply(fail('Le propriétaire est toujours dans le salon vocal.') as never);
             return;
