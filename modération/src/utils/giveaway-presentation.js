@@ -15,6 +15,8 @@ const {
 
 const ACCENT_COLOR = 0x5865f2;
 
+const MAX_MEMBERS_PER_PAGE = 10;
+
 function text(content) {
     return new TextDisplayBuilder().setContent(content);
 }
@@ -88,10 +90,10 @@ function buildEntriesMessage(giveaway, entries, page, viewerId) {
     const rankedEntries = entries.map((entry, index) => ({ ...entry, rank: index + 1 }));
     const ownEntry = rankedEntries.find((entry) => entry.user_id === viewerId);
     const otherEntries = rankedEntries.filter((entry) => entry.user_id !== viewerId);
-    const totalPages = Math.max(1, Math.ceil(otherEntries.length / 25));
+    const totalPages = Math.max(1, Math.ceil(otherEntries.length / MAX_MEMBERS_PER_PAGE));
     const safePage = Number.isInteger(page) ? page : 0;
     const currentPage = Math.min(Math.max(0, safePage), totalPages - 1);
-    const pageEntries = otherEntries.slice(currentPage * 25, currentPage * 25 + 25);
+    const pageEntries = otherEntries.slice(currentPage * MAX_MEMBERS_PER_PAGE, currentPage * MAX_MEMBERS_PER_PAGE + MAX_MEMBERS_PER_PAGE);
     const container = new ContainerBuilder()
         .setAccentColor(ACCENT_COLOR)
         .addTextDisplayComponents(text(
