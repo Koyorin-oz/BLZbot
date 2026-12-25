@@ -83,7 +83,7 @@ function buildGiveawayMessage(giveaway, entryCount, options = {}) {
 
 function participantLine(entry, index) {
     const joinedAt = Math.floor(entry.joined_at / 1000);
-    return `#${index + 1} - <@${entry.user_id}> · Participé <t:${joinedAt}:R> (<t:${joinedAt}:f>)`;
+    return `**${entry.user_name}** \`${entry.user_id}\` - Participé depuis le <t:${joinedAt}:f> (<t:${joinedAt}:R>)`;
 }
 
 function buildEntriesMessage(giveaway, entries, page, viewerId) {
@@ -112,12 +112,12 @@ function buildEntriesMessage(giveaway, entries, page, viewerId) {
             .addActionRowComponents(new ActionRowBuilder().addComponents(
                 new ButtonBuilder()
                     .setCustomId(`giveaway_page:${giveaway.id}:${currentPage - 1}`)
-                    .setLabel('◀ Précédent')
+                    .setLabel('◀')
                     .setStyle(ButtonStyle.Secondary)
                     .setDisabled(currentPage === 0),
                 new ButtonBuilder()
                     .setCustomId(`giveaway_page:${giveaway.id}:${currentPage + 1}`)
-                    .setLabel('Suivant ▶')
+                    .setLabel('▶')
                     .setStyle(ButtonStyle.Secondary)
                     .setDisabled(currentPage >= totalPages - 1),
             ));
