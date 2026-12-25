@@ -83,7 +83,8 @@ function buildGiveawayMessage(giveaway, entryCount, options = {}) {
 
 function participantLine(entry, index) {
     const joinedAt = Math.floor(entry.joined_at / 1000);
-    return `**${entry.user_name}** \`${entry.user_id}\` - Participé depuis le <t:${joinedAt}:f> (<t:${joinedAt}:R>)`;
+    const username = await client.users.fetch(entry.user_id).then((user) => user.username).catch(() => null);
+    return `**${username}** \`${entry.user_id}\` - Participé depuis le <t:${joinedAt}:f> (<t:${joinedAt}:R>)`;
 }
 
 function buildEntriesMessage(giveaway, entries, page, viewerId) {
