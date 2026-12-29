@@ -49,8 +49,8 @@ function lobbyOverwrites(guild: Guild): OverwriteResolvable[] {
 
 export function roomOverwrites(guild: Guild, ownerId: string): OverwriteResolvable[] {
     const rows: OverwriteResolvable[] = [
-        { id: guild.id, allow: [P.ViewChannel, P.Connect, P.Speak] },
-        { id: ownerId, allow: [P.ViewChannel, P.Connect, P.Speak, P.MuteMembers, P.DeafenMembers, P.MoveMembers, P.ManageChannels, P.Stream] },
+        { id: guild.id, allow: [P.ViewChannel, P.Connect, P.Speak, P.SendMessages] },
+        { id: ownerId, allow: [P.ViewChannel, P.Connect, P.Speak, P.SendMessages, P.MuteMembers, P.DeafenMembers, P.MoveMembers, P.ManageChannels, P.Stream] },
     ];
     const botId = guild.client.user?.id;
     if (botId) rows.push({ id: botId, allow: [P.ViewChannel, P.Connect, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.ManageChannels] });
