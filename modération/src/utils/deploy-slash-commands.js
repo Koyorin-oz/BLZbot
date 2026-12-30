@@ -28,10 +28,6 @@ const DEFAULT_SUPPORT_GUILD_ID = String(CONFIG.TICKETS?.SUPPORT_GUILD_ID || '135
  * Commandes strictement guild-only (jamais en global, déployées en commande guild
  * sur les guilds explicitement listées). Utile quand l'app Discord approche les
  * 100 commandes globales (limite Discord) — on évite de consommer les slots globaux.
- *
- * Note : `/verify`, `/setup-verification`, `/unverify` ont été extraites dans le
- * bot dédié `verification/` (app Discord séparée, son propre token). Plus rien
- * lié à la vérif n'est déployé depuis ce déployeur.
  */
 const GUILD_ONLY_BY_COMMAND = new Map([]);
 

@@ -94,7 +94,6 @@ function shortScriptName(scriptPath) {
     const s = String(scriptPath || '').replace(/\\/g, '/');
     if (s.includes('niveau/')) return 'niveau';
     if (s.includes('modération/') || s.includes('moderation/')) return 'modération';
-    if (s.includes('verification/')) return 'verif';
     if (s.includes('/ia/') || s === 'ia/index.js' || s.startsWith('ia/')) return 'ia';
     if (s.includes('reborn-test-bot')) return 'reborn';
     if (s.includes('run-deploy-all') || s.includes('deploy-all')) return 'deploy';
