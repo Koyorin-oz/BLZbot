@@ -15,6 +15,7 @@ const {
     globalStats, messageChannelCount, messageChannelStats, recordMessageActivity, recordVoiceActivity,
     userStats, userStatsCount, voiceChannelCount, voiceChannelStats,
 } = require('../niveau/src/services/stats') as typeof import('../niveau/src/services/stats');
+const { navigationRow } = require('../niveau/src/commands/core/stats') as typeof import('../niveau/src/commands/core/stats');
 
 after(() => {
     db.close();
@@ -52,4 +53,17 @@ test('activity stats aggregate messages and clip voice segments to selected time
     assert.equal(userStatsCount('guild-stats', null, undefined, now), 2);
     assert.equal(userStats('guild-stats', null, 'voice', undefined, 1, now, 1)[0].userId, 'stats-user-2');
     assert.equal(userStats('guild-stats', null, 'messages', 'stats-user-2', 1, now)[0].messages, 1);
+});
+
+test('pagination buttons keep distinct custom IDs when both are disabled', () => {
+    const buttons = navigationRow('owner', 'guild', 'global', '48h', '-', 'messages', 0, 1).toJSON().components;
+    const ids = buttons.map((button) => {
+        if (!('custom_id' in button)) throw new Error('Expected button custom ID.');
+        return button.custom_id;
+    });
+
+    assert.equal(buttons.length, 2);
+    assert.notEqual(ids[0], ids[1]);
+    assert.equal(buttons[0].disabled, true);
+    assert.equal(buttons[1].disabled, true);
 });

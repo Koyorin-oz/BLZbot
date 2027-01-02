@@ -106,7 +106,7 @@ function viewSelect(
         .addOptions(VIEWS.map((option) => ({ label: option.label, value: option.value, default: option.value === view }))));
 }
 
-function navigationRow(
+export function navigationRow(
     ownerId: string,
     guildId: string,
     view: StatsView,
@@ -116,16 +116,16 @@ function navigationRow(
     page: number,
     totalPages: number,
 ): ActionRowBuilder<ButtonBuilder> {
-    const makeId = (nextPage: number): string =>
-        `${PREFIX}page:${ownerId}:${guildId}:${view}:${period}:${targetId}:${sortBy === 'voice' ? 'v' : 'm'}:${nextPage}`;
+    const makeId = (action: 'before' | 'after', nextPage: number): string =>
+        `${PREFIX}${action}:${ownerId}:${guildId}:${view}:${period}:${targetId}:${sortBy === 'voice' ? 'v' : 'm'}:${nextPage}`;
     return row(
         new ButtonBuilder()
-            .setCustomId(makeId(Math.max(0, page - 1)))
+            .setCustomId(makeId('before', Math.max(0, page - 1)))
             .setLabel('Avant')
             .setStyle(ButtonStyle.Secondary)
             .setDisabled(page === 0),
         new ButtonBuilder()
-            .setCustomId(makeId(Math.min(totalPages - 1, page + 1)))
+            .setCustomId(makeId('after', Math.min(totalPages - 1, page + 1)))
             .setLabel('Après')
             .setStyle(ButtonStyle.Secondary)
             .setDisabled(page >= totalPages - 1),
@@ -362,7 +362,7 @@ export async function handleComponent(interaction: MessageComponentInteraction):
     let nextView = view;
     let nextPeriod = parsed.period;
     let nextPage = parsed.page;
-    if (action === 'page') {
+    if (action === 'before' || action === 'after') {
         if (!interaction.isButton()) {
             await interaction.reply(rawMessage(notice('Cette action de pagination n’est pas valide.')) as never);
             return;
