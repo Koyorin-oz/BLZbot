@@ -97,7 +97,7 @@ function controls(text: string, items: MenuItem[], overflow: boolean): Raw[] {
 export function panel(
   view: VipView,
   opts: { overflow: boolean } = { overflow: true },
-): Raw {-
+): Raw {
   const iconStatus = !view.canIcon
     ? "🔒 Les icônes de rôle se débloquent au **boost niveau 2** du serveur."
     : view.iconUrl

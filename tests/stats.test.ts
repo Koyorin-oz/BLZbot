@@ -16,6 +16,7 @@ const {
     userStats, userStatsCount, voiceChannelCount, voiceChannelStats,
 } = require('../niveau/src/services/stats') as typeof import('../niveau/src/services/stats');
 const { navigationRow } = require('../niveau/src/commands/core/stats') as typeof import('../niveau/src/commands/core/stats');
+const { renderLeaderboard } = require('../niveau/src/render/leaderboard') as typeof import('../niveau/src/render/leaderboard');
 
 after(() => {
     db.close();
@@ -66,4 +67,23 @@ test('pagination buttons keep distinct custom IDs when both are disabled', () =>
     assert.notEqual(ids[0], ids[1]);
     assert.equal(buttons[0].disabled, true);
     assert.equal(buttons[1].disabled, true);
+});
+
+test('statistics leaderboard loads and renders message and voice emoji assets', async () => {
+    const image = await renderLeaderboard({
+        title: 'Statistiques',
+        accent: '#5865f2',
+        rows: [{
+            name: 'Membre',
+            value: '1k · 2 h',
+            valueParts: [
+                { emojiSlug: '1f4ac', value: '1k' },
+                { emojiSlug: '1f399', value: '2 h' },
+            ],
+            ratio: 1,
+        }],
+        showProgressBar: false,
+    });
+
+    assert.deepEqual(image.subarray(0, 8), Buffer.from('89504e470d0a1a0a', 'hex'));
 });
