@@ -334,7 +334,7 @@ async function loadStatsPage(
           ? "Statistiques du membre"
           : `Classement par ${sortBy === "voice" ? "temps vocal" : "messages"}`,
     summary: summary
-      ? `💬 **${compact(summary.messages)} messages**  -  🎙 **${duration(summary.voiceMs)}**  -  👥 **${compact(summary.activeUsers)} membres actifs**`
+      ? `👥 **\`${compact(summary.activeUsers)} membres enregistrés\`**  -  💬 **\`${compact(summary.messages)} messages\`**  -  🎙 **\`${duration(summary.voiceMs)}\`**`
       : undefined,
     rows,
     total: count,
