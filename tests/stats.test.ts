@@ -12,7 +12,8 @@ process.env.BLZ_INSIDER_DATABASE_DIR = databaseDir;
 
 const db = require('../niveau/src/database/database') as import('better-sqlite3').Database;
 const {
-    globalStats, messageChannelStats, recordMessageActivity, recordVoiceActivity, userStats, voiceChannelStats,
+    globalStats, messageChannelCount, messageChannelStats, recordMessageActivity, recordVoiceActivity,
+    userStats, userStatsCount, voiceChannelCount, voiceChannelStats,
 } = require('../niveau/src/services/stats') as typeof import('../niveau/src/services/stats');
 
 after(() => {
@@ -42,8 +43,13 @@ test('activity stats aggregate messages and clip voice segments to selected time
         voiceMs: 30_000,
         activeUsers: 1,
     });
+    assert.equal(messageChannelCount('guild-stats', null, now), 2);
     assert.equal(messageChannelStats('guild-stats', null, 1, now)[0].channelName, 'general');
+    assert.equal(messageChannelStats('guild-stats', null, 1, now, 1)[0].channelName, 'old');
+    assert.equal(voiceChannelCount('guild-stats', null, now), 2);
     assert.equal(voiceChannelStats('guild-stats', null, 10, now).find((row) => row.channelId === 'temp-voice-category')?.channelName, 'Salon vocal temporaire');
     assert.equal(userStats('guild-stats', null, 'voice', undefined, 1, now)[0].userId, 'stats-user-1');
+    assert.equal(userStatsCount('guild-stats', null, undefined, now), 2);
+    assert.equal(userStats('guild-stats', null, 'voice', undefined, 1, now, 1)[0].userId, 'stats-user-2');
     assert.equal(userStats('guild-stats', null, 'messages', 'stats-user-2', 1, now)[0].messages, 1);
 });

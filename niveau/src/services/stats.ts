@@ -115,25 +115,76 @@ export function globalStats(guildId: string, since: number | null, until = Date.
     return { messages, voiceMs, activeUsers };
 }
 
-export function messageChannelStats(guildId: string, since: number | null, limit = 15, until = Date.now()): ChannelStats[] {
+export function messageChannelCount(guildId: string, since: number | null, until = Date.now()): number {
+    const clause = messageTimeClause(since);
+    return (db.prepare(
+        `SELECT COUNT(DISTINCT channel_id) AS count FROM stats_message_events
+         WHERE guild_id = ? AND occurred_at <= ?${clause.sql}`,
+    ).get(guildId, until, ...clause.args) as { count: number }).count;
+}
+
+export function messageChannelStats(
+    guildId: string,
+    since: number | null,
+    limit = 5,
+    until = Date.now(),
+    offset = 0,
+): ChannelStats[] {
     const clause = messageTimeClause(since);
     return db.prepare(
         `SELECT channel_id AS channelId, MAX(channel_name) AS channelName, COUNT(*) AS count
          FROM stats_message_events
          WHERE guild_id = ? AND occurred_at <= ?${clause.sql}
-         GROUP BY channel_id ORDER BY count DESC, channel_id ASC LIMIT ?`,
-    ).all(guildId, until, ...clause.args, limit) as ChannelStats[];
+         GROUP BY channel_id ORDER BY count DESC, channel_id ASC LIMIT ? OFFSET ?`,
+    ).all(guildId, until, ...clause.args, limit, offset) as ChannelStats[];
 }
 
-export function voiceChannelStats(guildId: string, since: number | null, limit = 15, until = Date.now()): ChannelStats[] {
+export function voiceChannelCount(guildId: string, since: number | null, until = Date.now()): number {
+    const clause = voiceTimeClause(since);
+    return (db.prepare(
+        `SELECT COUNT(DISTINCT channel_id) AS count FROM stats_voice_events
+         WHERE guild_id = ? AND started_at <= ?${clause.sql}`,
+    ).get(guildId, until, ...clause.args) as { count: number }).count;
+}
+
+export function voiceChannelStats(
+    guildId: string,
+    since: number | null,
+    limit = 5,
+    until = Date.now(),
+    offset = 0,
+): ChannelStats[] {
     const clause = voiceTimeClause(since);
     return db.prepare(
         `SELECT channel_id AS channelId, MAX(channel_name) AS channelName,
                 COALESCE(${clippedVoiceDuration(since, until)}, 0) AS count
          FROM stats_voice_events
          WHERE guild_id = ? AND started_at <= ?${clause.sql}
-         GROUP BY channel_id ORDER BY count DESC, channel_id ASC LIMIT ?`,
-    ).all(...clippedVoiceArgs(since, until), guildId, until, ...clause.args, limit) as ChannelStats[];
+         GROUP BY channel_id ORDER BY count DESC, channel_id ASC LIMIT ? OFFSET ?`,
+    ).all(...clippedVoiceArgs(since, until), guildId, until, ...clause.args, limit, offset) as ChannelStats[];
+}
+
+export function userStatsCount(guildId: string, since: number | null, targetUserId?: string, until = Date.now()): number {
+    const messageClause = messageTimeClause(since);
+    const voiceClause = voiceTimeClause(since);
+    const targetClause = targetUserId ? ' WHERE user_id = ?' : '';
+    const targetArgs = targetUserId ? [targetUserId] : [];
+    return (db.prepare(
+        `WITH message_totals AS (
+            SELECT user_id FROM stats_message_events
+            WHERE guild_id = ? AND occurred_at <= ?${messageClause.sql} GROUP BY user_id
+         ), voice_totals AS (
+            SELECT user_id FROM stats_voice_events
+            WHERE guild_id = ? AND started_at <= ?${voiceClause.sql} GROUP BY user_id
+         ), active_users AS (
+            SELECT user_id FROM message_totals UNION SELECT user_id FROM voice_totals
+         )
+         SELECT COUNT(*) AS count FROM active_users${targetClause}`,
+    ).get(
+        guildId, until, ...messageClause.args,
+        guildId, until, ...voiceClause.args,
+        ...targetArgs,
+    ) as { count: number }).count;
 }
 
 export function userStats(
@@ -141,8 +192,9 @@ export function userStats(
     since: number | null,
     orderBy: 'messages' | 'voice',
     targetUserId?: string,
-    limit = 15,
+    limit = 5,
     until = Date.now(),
+    offset = 0,
 ): UserStats[] {
     const messageClause = messageTimeClause(since);
     const voiceClause = voiceTimeClause(since);
@@ -169,10 +221,10 @@ export function userStats(
          LEFT JOIN message_totals m ON m.user_id = activity.user_id
          LEFT JOIN voice_totals v ON v.user_id = activity.user_id
          WHERE 1 = 1${targetClause}
-         ORDER BY ${order}, activity.user_id ASC LIMIT ?`,
+         ORDER BY ${order}, activity.user_id ASC LIMIT ? OFFSET ?`,
     ).all(
         guildId, until, ...messageClause.args,
         ...clippedVoiceArgs(since, until), guildId, until, ...voiceClause.args,
-        ...targetArgs, limit,
+        ...targetArgs, limit, offset,
     ) as UserStats[];
 }

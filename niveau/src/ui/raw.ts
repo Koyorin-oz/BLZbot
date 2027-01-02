@@ -8,7 +8,7 @@
  * exprès : ils ne dépendent ainsi pas de la version de discord-api-types installée.
  * Réf. : https://docs.discord.com/developers/components/reference
  */
-import { MessageFlags } from 'discord.js';
+import { AttachmentBuilder, MessageFlags } from 'discord.js';
 
 export type Raw = Record<string, unknown>;
 export interface RawComponent { toJSON(): Raw }
@@ -127,21 +127,27 @@ export const modal = (customId: string, title: string, components: Raw[]): Raw =
 export interface RawPayload {
     components: RawComponent[];
     flags: number;
+    files?: AttachmentBuilder[];
+    attachments?: never[];
     allowedMentions: { parse: never[] };
 }
 
 /** Enveloppe de message V2 (JSON brut). `toJSON` permet de passer l'objet tel quel à reply / update / edit. */
-export function rawMessage(children: Raw | Raw[], ephemeral = true): RawPayload {
+export function rawMessage(children: Raw | Raw[], ephemeral = true, files?: AttachmentBuilder[]): RawPayload {
     const list = Array.isArray(children) ? children : [children];
     return {
         components: list.map((c) => ({ toJSON: () => c })),
         flags: MessageFlags.IsComponentsV2 | (ephemeral ? MessageFlags.Ephemeral : 0),
+        ...(files?.length ? { files } : {}),
         allowedMentions: { parse: [] },
     };
 }
 
 /** Pour `interaction.update()` : le flag Ephemeral est déjà porté par le message. */
-export const rawEdit = (children: Raw | Raw[]): RawPayload => rawMessage(children, false);
+export const rawEdit = (children: Raw | Raw[], files?: AttachmentBuilder[]): RawPayload => ({
+    ...rawMessage(children, false, files),
+    attachments: [],
+});
 
 /** Compte récursivement les composants d'un arbre brut (limite Discord : 40 par message). */
 export function countComponents(node: Raw | Raw[]): number {

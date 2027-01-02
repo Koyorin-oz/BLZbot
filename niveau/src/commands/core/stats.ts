@@ -1,16 +1,19 @@
 import {
-    ChatInputCommandInteraction, MessageComponentInteraction, PermissionFlagsBits, SlashCommandBuilder,
+    ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChatInputCommandInteraction, MessageComponentInteraction,
+    MessageFlags, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder,
 } from 'discord.js';
 import {
-    ChannelStats, globalStats, messageChannelStats, STATS_PERIODS, StatsView, userStats, voiceChannelStats,
+    ChannelStats, globalStats, messageChannelCount, messageChannelStats, STATS_PERIODS, StatsView,
+    userStats, userStatsCount, voiceChannelCount, voiceChannelStats,
 } from '../../services/stats';
-import {
-    actionRow, container, overflowMenu, rawEdit, rawMessage, section, separator, textDisplay,
-} from '../../ui/raw';
-import type { Raw } from '../../ui/raw';
+import { LeaderRowInput, renderLeaderboard } from '../../render/leaderboard';
+import { COLORS, card, row } from '../../ui/containers';
+import { Raw, container, overflowMenu, rawEdit, rawMessage, section, separator, textDisplay } from '../../ui/raw';
+import { userAvatars } from '../../utils/discord';
 
 const PREFIX = 'stats:';
 const DEFAULT_PERIOD = '48h';
+const PAGE_SIZE = 5;
 const VIEWS: Array<{ value: StatsView; label: string }> = [
     { value: 'global', label: 'Global' },
     { value: 'salons', label: 'Salons textuels' },
@@ -34,8 +37,27 @@ export const staffData = new SlashCommandBuilder()
     .setDescription('Statistiques complètes du serveur depuis toujours.')
     .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
 
+interface StatsPage {
+    title: string;
+    summary?: string;
+    rows: LeaderRowInput[];
+    total: number;
+    page: number;
+    totalPages: number;
+    emptyText: string;
+}
+
+interface StatsPanel {
+    components: Raw;
+    file: AttachmentBuilder;
+}
+
 function isStatsView(value: string): value is StatsView {
     return VIEWS.some((view) => view.value === value);
+}
+
+function notice(message: string, success = false): Raw {
+    return container([textDisplay(`${success ? '✅' : '❌'} ${message}`)]);
 }
 
 function compact(value: number): string {
@@ -54,78 +76,147 @@ function duration(milliseconds: number): string {
     return `${minutes} min`;
 }
 
-function periodSelect(ownerId: string, guildId: string, view: StatsView, period: string, targetId: string): Raw {
-    return actionRow({
-        type: 3,
-        custom_id: `${PREFIX}period:${ownerId}:${guildId}:${view}:${period}:${targetId}`,
-        placeholder: STATS_PERIODS[period]?.label ?? STATS_PERIODS[DEFAULT_PERIOD].label,
-        min_values: 1,
-        max_values: 1,
-        options: Object.entries(STATS_PERIODS).map(([value, option]) => ({
+function pageBounds(total: number, requestedPage: number): { page: number; totalPages: number; offset: number } {
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const page = Math.min(Math.max(0, Math.trunc(requestedPage)), totalPages - 1);
+    return { page, totalPages, offset: page * PAGE_SIZE };
+}
+
+function selectRow(menu: StringSelectMenuBuilder): ActionRowBuilder<StringSelectMenuBuilder> {
+    return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu);
+}
+
+function periodSelect(
+    ownerId: string, guildId: string, view: StatsView, period: string, targetId: string, sortBy: 'messages' | 'voice',
+): ActionRowBuilder<StringSelectMenuBuilder> {
+    return selectRow(new StringSelectMenuBuilder()
+        .setCustomId(`${PREFIX}period:${ownerId}:${guildId}:${view}:${period}:${targetId}:${sortBy === 'voice' ? 'v' : 'm'}:0`)
+        .setPlaceholder(STATS_PERIODS[period]?.label ?? STATS_PERIODS[DEFAULT_PERIOD].label)
+        .addOptions(Object.entries(STATS_PERIODS).map(([value, option]) => ({
             label: option.label, value, default: value === period,
-        })),
-    });
+        }))));
 }
 
-function viewSelect(ownerId: string, guildId: string, view: StatsView, period: string, targetId: string): Raw {
-    return actionRow({
-        type: 3,
-        custom_id: `${PREFIX}view:${ownerId}:${guildId}:${view}:${period}:${targetId}`,
-        placeholder: `Vue : ${VIEWS.find((item) => item.value === view)?.label ?? 'Global'}`,
-        min_values: 1,
-        max_values: 1,
-        options: VIEWS.map((option) => ({ label: option.label, value: option.value, default: option.value === view })),
-    });
+function viewSelect(
+    ownerId: string, guildId: string, view: StatsView, period: string, targetId: string, sortBy: 'messages' | 'voice',
+): ActionRowBuilder<StringSelectMenuBuilder> {
+    return selectRow(new StringSelectMenuBuilder()
+        .setCustomId(`${PREFIX}view:${ownerId}:${guildId}:${view}:${period}:${targetId}:${sortBy === 'voice' ? 'v' : 'm'}:0`)
+        .setPlaceholder(`Vue : ${VIEWS.find((item) => item.value === view)?.label ?? 'Global'}`)
+        .addOptions(VIEWS.map((option) => ({ label: option.label, value: option.value, default: option.value === view }))));
 }
 
-function showChannelRows(rows: ChannelStats[], voice: boolean): string {
-    if (!rows.length) return 'Aucune activité enregistrée sur cette période.';
-    return rows.map((row, index) => {
-        const name = row.channelId === 'temp-voice-category' ? 'Salon vocal temporaire' : row.channelName;
-        const value = voice ? duration(row.count) : `${compact(row.count)} message${row.count === 1 ? '' : 's'}`;
-        return `**${index + 1}.** ${name} — **${value}**`;
-    }).join('\n');
-}
-
-function showUserRows(
-    rows: ReturnType<typeof userStats>,
-    selectedUserId: string | null,
-): string {
-    if (!rows.length) {
-        return selectedUserId
-            ? `Aucune activité enregistrée pour <@${selectedUserId}> sur cette période.`
-            : 'Aucune activité enregistrée sur cette période.';
-    }
-    if (selectedUserId) {
-        const user = rows[0];
-        return `**<@${user.userId}>**\nMessages : **${compact(user.messages)}**\nTemps vocal : **${duration(user.voiceMs)}**`;
-    }
-    return rows.map((user, index) =>
-        `**${index + 1}.** <@${user.userId}> — **${compact(user.messages)}** messages · **${duration(user.voiceMs)}** vocal`,
-    ).join('\n');
-}
-
-function statsBody(
+function navigationRow(
+    ownerId: string,
     guildId: string,
     view: StatsView,
-    since: number | null,
-    until: number,
-    targetId: string | null,
+    period: string,
+    targetId: string,
     sortBy: 'messages' | 'voice',
-): string {
-    if (view === 'salons') return `### Activité par salon textuel\n${showChannelRows(messageChannelStats(guildId, since, 15, until), false)}`;
-    if (view === 'vocaux') return `### Temps vocal par salon\n${showChannelRows(voiceChannelStats(guildId, since, 15, until), true)}`;
-    if (view === 'utilisateurs') {
-        return `### ${targetId ? 'Activité du membre' : `Classement par ${sortBy === 'voice' ? 'temps vocal' : 'messages'}`}\n${
-            showUserRows(userStats(guildId, since, sortBy, targetId ?? undefined, 15, until), targetId)
-        }`;
-    }
-
-    const summary = globalStats(guildId, since, until);
-    return `### Vue d’ensemble\nMessages : **${compact(summary.messages)}**\nTemps vocal : **${duration(summary.voiceMs)}**\nMembres actifs : **${compact(summary.activeUsers)}**`;
+    page: number,
+    totalPages: number,
+): ActionRowBuilder<ButtonBuilder> {
+    const makeId = (nextPage: number): string =>
+        `${PREFIX}page:${ownerId}:${guildId}:${view}:${period}:${targetId}:${sortBy === 'voice' ? 'v' : 'm'}:${nextPage}`;
+    return row(
+        new ButtonBuilder()
+            .setCustomId(makeId(Math.max(0, page - 1)))
+            .setLabel('Avant')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(page === 0),
+        new ButtonBuilder()
+            .setCustomId(makeId(Math.min(totalPages - 1, page + 1)))
+            .setLabel('Après')
+            .setStyle(ButtonStyle.Secondary)
+            .setDisabled(page >= totalPages - 1),
+    );
 }
 
-function dashboard(
+function channelRows(rows: ChannelStats[], view: 'salons' | 'vocaux', max: number): LeaderRowInput[] {
+    return rows.map((item, index) => {
+        const voice = view === 'vocaux';
+        const name = item.channelId === 'temp-voice-category' ? 'Salon vocal temporaire' : item.channelName;
+        const value = voice ? `🎙 ${duration(item.count)}` : `💬 ${compact(item.count)} message${item.count === 1 ? '' : 's'}`;
+        return {
+            position: index + 1,
+            name,
+            value,
+            ratio: max > 0 ? item.count / max : 0,
+        };
+    });
+}
+
+async function loadStatsPage(
+    client: ChatInputCommandInteraction['client'],
+    guildId: string,
+    view: StatsView,
+    period: string,
+    targetId: string | null,
+    sortBy: 'messages' | 'voice',
+    requestedPage: number,
+    staff: boolean,
+): Promise<StatsPage> {
+    const now = Date.now();
+    const since = staff ? null : now - (STATS_PERIODS[period] ?? STATS_PERIODS[DEFAULT_PERIOD]).milliseconds;
+    const count = view === 'salons'
+        ? messageChannelCount(guildId, since, now)
+        : view === 'vocaux'
+            ? voiceChannelCount(guildId, since, now)
+            : userStatsCount(guildId, since, view === 'utilisateurs' ? targetId ?? undefined : undefined, now);
+    const bounds = pageBounds(count, requestedPage);
+
+    if (view === 'salons' || view === 'vocaux') {
+        const results = view === 'salons'
+            ? messageChannelStats(guildId, since, PAGE_SIZE, now, bounds.offset)
+            : voiceChannelStats(guildId, since, PAGE_SIZE, now, bounds.offset);
+        const max = results.reduce((highest, item) => Math.max(highest, item.count), 0);
+        return {
+            title: view === 'salons' ? 'Activité par salon textuel' : 'Temps vocal par salon',
+            rows: channelRows(results, view, max),
+            total: count,
+            ...bounds,
+            emptyText: 'Aucune activité enregistrée sur cette période.',
+        };
+    }
+
+    const summary = view === 'global' ? globalStats(guildId, since, now) : null;
+    const users = userStats(
+        guildId,
+        since,
+        sortBy,
+        view === 'utilisateurs' ? targetId ?? undefined : undefined,
+        PAGE_SIZE,
+        now,
+        bounds.offset,
+    );
+    const avatars = await userAvatars(client, users.map((user) => user.userId));
+    const max = users.reduce((highest, user) => Math.max(highest, sortBy === 'voice' ? user.voiceMs : user.messages), 0);
+    const rows: LeaderRowInput[] = users.map((user, index) => ({
+        position: bounds.offset + index + 1,
+        name: user.username,
+        value: `💬 ${compact(user.messages)} · 🎙 ${duration(user.voiceMs)}`,
+        ratio: max > 0 ? (sortBy === 'voice' ? user.voiceMs : user.messages) / max : 0,
+        avatarUrl: avatars.get(user.userId),
+    }));
+
+    return {
+        title: view === 'global'
+            ? 'Membres les plus actifs'
+            : targetId ? 'Statistiques du membre' : `Classement par ${sortBy === 'voice' ? 'temps vocal' : 'messages'}`,
+        summary: summary
+            ? `💬 **${compact(summary.messages)} messages**  ·  🎙 **${duration(summary.voiceMs)}**  ·  👥 **${compact(summary.activeUsers)} membres actifs**`
+            : undefined,
+        rows,
+        total: count,
+        ...bounds,
+        emptyText: targetId && view === 'utilisateurs'
+            ? 'Aucune activité enregistrée pour ce membre sur cette période.'
+            : 'Aucune activité enregistrée sur cette période.',
+    };
+}
+
+async function dashboard(
+    client: ChatInputCommandInteraction['client'],
     guildId: string,
     view: StatsView,
     period: string,
@@ -133,112 +224,186 @@ function dashboard(
     staff: boolean,
     targetId: string | null = null,
     sortBy: 'messages' | 'voice' = 'messages',
-): Raw {
-    const now = Date.now();
-    const since = staff ? null : now - (STATS_PERIODS[period] ?? STATS_PERIODS[DEFAULT_PERIOD]).milliseconds;
-    const title = staff ? 'Statistiques depuis toujours' : `Statistiques ${STATS_PERIODS[period]?.label ?? STATS_PERIODS[DEFAULT_PERIOD].label}`;
-    const children: Raw[] = [
-        textDisplay(`## ${title}\n${statsBody(guildId, view, since, now, targetId, sortBy)}`),
-        separator(),
-        viewSelect(ownerId, guildId, view, period, targetId ?? '-'),
+    requestedPage = 0,
+    includeStaffActions = false,
+): Promise<StatsPanel> {
+    const result = await loadStatsPage(client, guildId, view, period, targetId, sortBy, requestedPage, staff);
+    const rows = await renderLeaderboard({
+        title: result.title,
+        accent: '#5865f2',
+        rows: result.rows,
+        emptyText: result.emptyText,
+        showProgressBar: false,
+    });
+    const controls = [
+        viewSelect(ownerId, guildId, view, period, targetId ?? '-', sortBy),
+        ...(staff ? [] : [periodSelect(ownerId, guildId, view, period, targetId ?? '-', sortBy)]),
+        navigationRow(ownerId, guildId, view, period, targetId ?? '-', sortBy, result.page, result.totalPages),
     ];
-    if (!staff) children.push(periodSelect(ownerId, guildId, view, period, targetId ?? '-'));
-    if (staff) {
-        children.push(separator());
-        children.push(section(['Actions de modération'], overflowMenu([{
+    const title = staff
+        ? `Statistiques staff · depuis toujours`
+        : `Statistiques · ${STATS_PERIODS[period]?.label ?? STATS_PERIODS[DEFAULT_PERIOD].label}`;
+    const imageAlt = `${result.title}, page ${result.page + 1} sur ${result.totalPages}. ${
+        result.rows.map((item) => `${item.name} : ${item.value}`).join('; ') || result.emptyText
+    }`;
+    const cardJson = card({
+        title,
+        description: result.summary ? `${result.summary}\n### ${result.title}` : `### ${result.title}`,
+        color: COLORS.main,
+        image: 'stats.png',
+        imageAlt,
+        footer: `Page **${result.page + 1}**/${result.totalPages}`,
+        rows: controls,
+    }).toJSON() as unknown as Raw;
+
+    let panel = cardJson;
+    if (includeStaffActions) {
+        const children = [...(cardJson.components as Raw[]), separator(), section(['Actions'], overflowMenu([{
             label: 'Envoyer publiquement',
-            customId: `${PREFIX}publish:${ownerId}:${guildId}:${view}:${period}:${targetId ?? '-'}`,
-        }])));
+            customId: `${PREFIX}publish:${ownerId}:${guildId}:${view}:all:${targetId ?? '-'}:${sortBy === 'voice' ? 'v' : 'm'}:0`,
+            description: 'Publier cette vue dans le salon actuel.',
+        }]))];
+        panel = { ...cardJson, components: children };
     }
-    return container(children);
+
+    return { components: panel, file: new AttachmentBuilder(rows, { name: 'stats.png' }) };
+}
+
+function isPanelViewSelection(value: string): value is StatsView {
+    return isStatsView(value);
 }
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
     if (!interaction.guildId) {
-        await interaction.reply(rawMessage(container([textDisplay('Cette commande est disponible uniquement dans un serveur.')])) as never);
+        await interaction.reply(rawMessage(notice('Cette commande est disponible uniquement dans un serveur.')) as never);
         return;
     }
     const view = interaction.options.getSubcommand() as StatsView;
     if (!isStatsView(view)) throw new Error(`Vue de statistiques invalide : ${view}`);
     const target = view === 'utilisateurs' ? interaction.options.getUser('utilisateur') : null;
-    const selectedType = view === 'utilisateurs' ? interaction.options.getString('type') : null;
-    const sortBy = selectedType === 'voice' ? 'voice' : 'messages';
-    await interaction.reply(rawMessage(dashboard(
-        interaction.guildId, view, DEFAULT_PERIOD, interaction.user.id, false, target?.id ?? null, sortBy,
-    ), false) as never);
+    const sortBy = interaction.options.getString('type') === 'voice' ? 'voice' : 'messages';
+    await interaction.deferReply();
+    const result = await dashboard(
+        interaction.client, interaction.guildId, view, DEFAULT_PERIOD, interaction.user.id, false, target?.id ?? null, sortBy,
+    );
+    await interaction.editReply(rawEdit(result.components, [result.file]) as never);
 }
 
 export async function executeStaff(interaction: ChatInputCommandInteraction): Promise<void> {
     if (!interaction.guildId) {
-        await interaction.reply(rawMessage(container([textDisplay('Cette commande est disponible uniquement dans un serveur.')])) as never);
+        await interaction.reply(rawMessage(notice('Cette commande est disponible uniquement dans un serveur.')) as never);
         return;
     }
     if (!interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        await interaction.reply(rawMessage(container([textDisplay('Cette commande est réservée aux administrateurs.')])) as never);
+        await interaction.reply(rawMessage(notice('Cette commande est réservée aux administrateurs.')) as never);
         return;
     }
-    await interaction.reply(rawMessage(dashboard(
-        interaction.guildId, 'global', 'all', interaction.user.id, true,
-    )) as never);
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const result = await dashboard(
+        interaction.client, interaction.guildId, 'global', 'all', interaction.user.id, true, null, 'messages', 0, true,
+    );
+    await interaction.editReply(rawEdit(result.components, [result.file]) as never);
 }
 
 export const componentPrefixes = [PREFIX];
 
-function componentData(customId: string): {
-    action: string; ownerId: string; guildId: string; view: StatsView; period: string; targetId: string;
-} | null {
-    const [prefix, action, ownerId, guildId, view, period, targetId] = customId.split(':');
+interface StatsComponentData {
+    action: string;
+    ownerId: string;
+    guildId: string;
+    view: StatsView;
+    period: string;
+    targetId: string;
+    sortBy: 'messages' | 'voice';
+    page: number;
+}
+
+function componentData(customId: string): StatsComponentData | null {
+    const [prefix, action, ownerId, guildId, view, period, targetId, sortCode, pageText] = customId.split(':');
     const viewValue = view ?? '';
+    const page = Number(pageText);
     if (prefix !== 'stats' || !ownerId || !guildId || !isStatsView(viewValue)
-        || (!period || (period !== 'all' && !STATS_PERIODS[period])) || !targetId) return null;
-    return { action: action ?? '', ownerId, guildId, view: viewValue, period, targetId };
+        || (!period || (period !== 'all' && !STATS_PERIODS[period])) || !targetId
+        || (sortCode !== 'm' && sortCode !== 'v') || !Number.isInteger(page) || page < 0) return null;
+    return { action: action ?? '', ownerId, guildId, view: viewValue, period, targetId, sortBy: sortCode === 'v' ? 'voice' : 'messages', page };
 }
 
 export async function handleComponent(interaction: MessageComponentInteraction): Promise<void> {
     const parsed = componentData(interaction.customId);
     if (!parsed) {
-        await interaction.reply(rawMessage(container([textDisplay('Cette vue de statistiques n’est plus valide.')])) as never);
+        await interaction.reply(rawMessage(notice('Cette vue de statistiques n’est plus valide.')) as never);
         return;
     }
-    const { action, ownerId, guildId, view, targetId } = parsed;
+    const { action, ownerId, guildId, view, targetId, sortBy } = parsed;
     if (interaction.user.id !== ownerId || interaction.guildId !== guildId) {
-        await interaction.reply(rawMessage(container([textDisplay('Seule la personne ayant ouvert ces statistiques peut les modifier.')])) as never);
+        await interaction.reply(rawMessage(notice('Seule la personne ayant ouvert ces statistiques peut les modifier.')) as never);
         return;
     }
-    if (parsed.period === 'all' && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
-        await interaction.reply(rawMessage(container([textDisplay('Cette vue staff est réservée aux administrateurs.')])) as never);
+    const staff = parsed.period === 'all';
+    if (staff && !interaction.memberPermissions?.has(PermissionFlagsBits.Administrator)) {
+        await interaction.reply(rawMessage(notice('Cette vue staff est réservée aux administrateurs.')) as never);
         return;
     }
 
     if (action === 'publish') {
         const channel = interaction.channel;
-        if (!channel?.isTextBased() || !('send' in channel)) {
-            await interaction.reply(rawMessage(container([textDisplay('Impossible de publier dans ce salon.')])) as never);
+        if (!staff || !channel?.isTextBased() || !('send' in channel)) {
+            await interaction.reply(rawMessage(notice('Impossible de publier dans ce salon.')) as never);
             return;
         }
-        await channel.send(rawMessage(dashboard(guildId, view, parsed.period, ownerId, true, targetId === '-' ? null : targetId), false) as never);
-        await interaction.reply(rawMessage(container([textDisplay('Les statistiques ont été envoyées publiquement.')])) as never);
+        const result = await dashboard(
+            interaction.client, guildId, view, 'all', ownerId, true, targetId === '-' ? null : targetId, sortBy, parsed.page, false,
+        );
+        await channel.send(rawMessage(result.components, false, [result.file]) as never);
+        await interaction.reply(rawMessage(notice('Les statistiques ont été envoyées publiquement.', true)) as never);
         return;
     }
 
-    if (!interaction.isStringSelectMenu() || (action !== 'view' && action !== 'period')) {
-        await interaction.reply(rawMessage(container([textDisplay('Cette action de statistiques n’est pas valide.')])) as never);
+    let nextView = view;
+    let nextPeriod = parsed.period;
+    let nextPage = parsed.page;
+    if (action === 'page') {
+        if (!interaction.isButton()) {
+            await interaction.reply(rawMessage(notice('Cette action de pagination n’est pas valide.')) as never);
+            return;
+        }
+    } else if (action === 'view' || action === 'period') {
+        if (!interaction.isStringSelectMenu()) {
+            await interaction.reply(rawMessage(notice('Cette sélection de statistiques n’est pas valide.')) as never);
+            return;
+        }
+        const selected = interaction.values[0] ?? '';
+        if (action === 'view') {
+            if (!isPanelViewSelection(selected)) {
+                await interaction.reply(rawMessage(notice('Cette vue de statistiques n’est pas valide.')) as never);
+                return;
+            }
+            nextView = selected;
+        } else {
+            if (!STATS_PERIODS[selected]) {
+                await interaction.reply(rawMessage(notice('Cette période de statistiques n’est pas valide.')) as never);
+                return;
+            }
+            nextPeriod = selected;
+        }
+        nextPage = 0;
+    } else {
+        await interaction.reply(rawMessage(notice('Cette action de statistiques n’est pas valide.')) as never);
         return;
     }
 
-    const selected = interaction.values[0];
-    const nextView: StatsView = action === 'view' && isStatsView(selected ?? '') ? selected as StatsView : view;
-    const nextPeriod = action === 'period' && STATS_PERIODS[selected ?? ''] ? selected! : parsed.period;
-    if (action === 'period' && !STATS_PERIODS[selected ?? '']) {
-        await interaction.reply(rawMessage(container([textDisplay('Cette période de statistiques n’est pas valide.')])) as never);
-        return;
-    }
-    await interaction.update(rawEdit(dashboard(
+    await interaction.deferUpdate();
+    const result = await dashboard(
+        interaction.client,
         guildId,
         nextView,
         nextPeriod,
         ownerId,
-        parsed.period === 'all',
+        staff,
         targetId === '-' ? null : targetId,
-    )) as never);
+        sortBy,
+        nextPage,
+        staff,
+    );
+    await interaction.editReply(rawEdit(result.components, [result.file]) as never);
 }

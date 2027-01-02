@@ -16,7 +16,7 @@ export interface LeaderRowInput {
     avatarUrl?: string | null;
 }
 
-export interface LeaderboardInput { title: string; accent: string; rows: LeaderRowInput[]; emptyText?: string }
+export interface LeaderboardInput { title: string; accent: string; rows: LeaderRowInput[]; emptyText?: string; showProgressBar?: boolean }
 
 const MEDAL_COLORS = ['#f1c40f', '#c0c0c0', '#cd7f32'];
 
@@ -52,7 +52,9 @@ export async function renderLeaderboard(d: LeaderboardInput): Promise<Buffer> {
         drawAvatar(ctx, avatars[i], 150, y + 29, 22, medalIndex < MEDAL_COLORS.length ? MEDAL_COLORS[medalIndex] : '#ffffff44');
         text(ctx, r.name, 190, y + 27, { size: 22, bold: true, maxWidth: 360 });
         if (r.sub) text(ctx, r.sub, 190, y + 48, { size: 15, color: PALETTE.muted, maxWidth: 360 });
-        drawProgressBar(ctx, { x: 570, y: y + 22, w: 190, h: 14, ratio: r.ratio, from: d.accent, to: '#ffffff' });
+        if (d.showProgressBar !== false) {
+            drawProgressBar(ctx, { x: 570, y: y + 22, w: 190, h: 14, ratio: r.ratio, from: d.accent, to: '#ffffff' });
+        }
         text(ctx, r.value, 940, y + 37, { size: 21, bold: true, align: 'right' });
     }
     return canvas.toBuffer('image/png');
