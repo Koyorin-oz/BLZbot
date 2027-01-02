@@ -1,7 +1,12 @@
 // DESTINATION: niveau/src/render/leaderboard.ts
-import { createCanvas, Image } from 'canvas';
-import { ensureFonts } from './common';
+import { CanvasRenderingContext2D, createCanvas, Image, loadImage } from 'canvas';
+import { assetPath, ensureFonts, FONT } from './common';
 import { PALETTE, drawAvatar, drawBackground, drawIcon, drawProgressBar, fetchAvatar, panel, text } from './theme';
+
+export interface LeaderValuePart {
+    emojiSlug: '1f4ac' | '1f399';
+    value: string;
+}
 
 export interface LeaderRowInput {
     /** Rang global, afin que les médailles restent réservées aux trois premières places. */
@@ -14,11 +19,46 @@ export interface LeaderRowInput {
     /** 0-1, relatif au premier. */
     ratio: number;
     avatarUrl?: string | null;
+    valueParts?: LeaderValuePart[];
 }
 
 export interface LeaderboardInput { title: string; accent: string; rows: LeaderRowInput[]; emptyText?: string; showProgressBar?: boolean }
 
 const MEDAL_COLORS = ['#f1c40f', '#c0c0c0', '#cd7f32'];
+const emojiCache = new Map<string, Promise<Image>>();
+
+function leaderboardEmoji(slug: LeaderValuePart['emojiSlug']): Promise<Image> {
+    const cached = emojiCache.get(slug);
+    if (cached) return cached;
+    const loaded = loadImage(assetPath('images', 'emoji', `${slug}.svg`));
+    emojiCache.set(slug, loaded);
+    return loaded;
+}
+
+async function drawValue(ctx: CanvasRenderingContext2D, row: LeaderRowInput, y: number): Promise<void> {
+    if (!row.valueParts?.length) {
+        text(ctx, row.value, 940, y + 37, { size: 21, bold: true, align: 'right' });
+        return;
+    }
+
+    ctx.font = FONT(21, true);
+    const iconSize = 23;
+    const iconGap = 6;
+    const partWidths = row.valueParts.map((part) => ctx.measureText(part.value).width);
+    const separatorWidth = 14;
+    const width = row.valueParts.reduce((total, _part, index) =>
+        total + iconSize + iconGap + partWidths[index] + (index ? separatorWidth : 0), 0);
+    let x = 940 - width;
+
+    for (let index = 0; index < row.valueParts.length; index++) {
+        const part = row.valueParts[index];
+        const emoji = await leaderboardEmoji(part.emojiSlug);
+        ctx.drawImage(emoji, x, y + 17, iconSize, iconSize);
+        x += iconSize + iconGap;
+        text(ctx, part.value, x, y + 37, { size: 21, bold: true });
+        x += partWidths[index] + (index + 1 < row.valueParts.length ? separatorWidth : 0);
+    }
+}
 
 export async function renderLeaderboard(d: LeaderboardInput): Promise<Buffer> {
     ensureFonts();
@@ -55,7 +95,7 @@ export async function renderLeaderboard(d: LeaderboardInput): Promise<Buffer> {
         if (d.showProgressBar !== false) {
             drawProgressBar(ctx, { x: 570, y: y + 22, w: 190, h: 14, ratio: r.ratio, from: d.accent, to: '#ffffff' });
         }
-        text(ctx, r.value, 940, y + 37, { size: 21, bold: true, align: 'right' });
+        await drawValue(ctx, r, y);
     }
     return canvas.toBuffer('image/png');
 }

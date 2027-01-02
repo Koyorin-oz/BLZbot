@@ -38,7 +38,7 @@ function boardText(g: Game): string {
 
 function header(g: Game, result: Cell | 'draw' | null): string {
     const [a, b] = g.players;
-    const names = `${SYMBOL[g.kind][0]} <@${a}> **VS** ${SYMBOL[g.kind][1]} <@${b}>${g.bet ? ` · mise **${money(g.bet)}**` : ''}`;
+    const names = `${SYMBOL[g.kind][0]} <@${a}> **VS** ${SYMBOL[g.kind][1]} <@${b}>${g.bet ? ` - mise **${money(g.bet)}**` : ''}`;
     if (result === 'draw') return `${names}\n🤝 **Égalité !**`;
     if (result) return `${names}\n🏆 **<@${g.players[result - 1]}> gagne !**`;
     return `${names}\n▶️ Au tour de <@${g.players[g.turn]}> ${SYMBOL[g.kind][g.turn]}`;
