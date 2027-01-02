@@ -164,6 +164,38 @@ CREATE TABLE IF NOT EXISTS vip_role_saves (
 CREATE INDEX IF NOT EXISTS idx_vip_role_saves_owner_action_time
     ON vip_role_saves(guild_id, user_id, action, saved_at DESC);
 
+-- ───────── Statistiques d'activité ─────────
+CREATE TABLE IF NOT EXISTS stats_message_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    channel_name TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    occurred_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_stats_message_events_guild_time
+    ON stats_message_events(guild_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_stats_message_events_guild_channel_time
+    ON stats_message_events(guild_id, channel_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_stats_message_events_guild_user_time
+    ON stats_message_events(guild_id, user_id, occurred_at);
+
+CREATE TABLE IF NOT EXISTS stats_voice_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    channel_name TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_stats_voice_events_guild_time
+    ON stats_voice_events(guild_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_stats_voice_events_guild_channel_time
+    ON stats_voice_events(guild_id, channel_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_stats_voice_events_guild_user_time
+    ON stats_voice_events(guild_id, user_id, started_at);
+
 -- ───────── Temp Voice ─────────
 CREATE TABLE IF NOT EXISTS private_voice_room_prefs (
     guild_id TEXT NOT NULL,

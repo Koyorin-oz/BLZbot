@@ -10,6 +10,8 @@ import { recordStaffReply, trackCardMedia, trackCardReaction, trackEligibleVoice
 import { recordStreakActivity } from './streak';
 import { notifyStreak } from './notify';
 import * as noel from './noel/service';
+import { recordMessageActivity, recordVoiceActivity, TEMP_VOICE_STATS_ID, TEMP_VOICE_STATS_NAME } from './stats';
+import { getTempVoiceConfig } from './tempvoice/config';
 import { getSlashDeployGuildIds } from '../../../blzbot-env';
 import logger = require('../utils/logger');
 
@@ -36,6 +38,14 @@ export function isTrackedGuild(client: Client, guildId: string | null): boolean 
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif)(\?.*)?$/i;
+const STATS_TEXT_CHANNEL_TYPES = new Set<ChannelType>([
+    ChannelType.GuildText,
+    ChannelType.GuildAnnouncement,
+    ChannelType.AnnouncementThread,
+    ChannelType.PublicThread,
+    ChannelType.PrivateThread,
+]);
+
 export function countImages(message: Message): number {
     let n = 0;
     for (const a of message.attachments.values()) {
@@ -122,6 +132,10 @@ export async function handleMessage(message: Message, client: Client): Promise<v
     getUser(userId, message.author.username);
 
     const now = Date.now();
+    if (STATS_TEXT_CHANNEL_TYPES.has(message.channel.type)) {
+        const channelName = 'name' in message.channel ? String(message.channel.name) : message.channelId;
+        recordMessageActivity(message.guildId, message.channelId, channelName, userId, now);
+    }
     const rewardable = now - (lastReward.get(userId) ?? 0) >= MESSAGE_REWARD_COOLDOWN_MS;
     const images = countImages(message);
     const inMedias = !!env.channels.medias && message.channelId === env.channels.medias;
@@ -181,8 +195,14 @@ export function handleReaction(userId: string, messageId: string, channelId: str
 
 // ─────────────── Vocal (tick toutes les 60 s) ───────────────
 const voiceSession = new Map<string, number>();
+let lastStatsVoiceTickAt: number | null = null;
 
 export async function voiceTick(client: Client): Promise<void> {
+    const statsTickAt = Date.now();
+    const statsDurationMs = lastStatsVoiceTickAt === null ? 0 : Math.min(statsTickAt - lastStatsVoiceTickAt, 90_000);
+    const statsStartedAt = statsTickAt - statsDurationMs;
+    const tempVoiceCategoryId = getTempVoiceConfig().categoryId;
+    lastStatsVoiceTickAt = statsTickAt;
     const ids = (getSlashDeployGuildIds() as string[]).length ? (getSlashDeployGuildIds() as string[]) : [...client.guilds.cache.keys()];
     const present = new Set<string>();
     const snapshot: noel.VoiceChannelSnapshot[] = [];
@@ -199,10 +219,22 @@ export async function voiceTick(client: Client): Promise<void> {
         }
 
         for (const [channelId, states] of byChannel) {
+            const ch = states[0]?.channel ?? guild.channels.cache.get(channelId);
             if (gid === env.guildId || !env.guildId) snapshot.push({ channelId, count: states.length });
             const alone = states.length < 2;
             for (const vs of states) {
                 const userId = vs.id;
+                if (statsDurationMs > 0) {
+                    const isTempVoice = ch?.parentId === tempVoiceCategoryId;
+                    recordVoiceActivity(
+                        gid,
+                        isTempVoice ? TEMP_VOICE_STATS_ID : channelId,
+                        isTempVoice ? TEMP_VOICE_STATS_NAME : ch?.name ?? channelId,
+                        userId,
+                        statsStartedAt,
+                        statsDurationMs,
+                    );
+                }
                 present.add(userId);
                 const session = (voiceSession.get(userId) ?? 0) + 1;
                 voiceSession.set(userId, session);
@@ -239,6 +271,7 @@ export async function voiceTick(client: Client): Promise<void> {
 }
 
 export function startVoiceLoop(client: Client): void {
+    lastStatsVoiceTickAt = Date.now();
     setInterval(() => {
         voiceTick(client).catch((e) => logger.error(`[voice] tick : ${(e as Error).stack || e}`));
     }, 60_000).unref();
