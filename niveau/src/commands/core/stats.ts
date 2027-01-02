@@ -136,7 +136,7 @@ function dashboard(
 ): Raw {
     const now = Date.now();
     const since = staff ? null : now - (STATS_PERIODS[period] ?? STATS_PERIODS[DEFAULT_PERIOD]).milliseconds;
-    const title = staff ? 'Statistiques staff · depuis toujours' : `Statistiques · ${STATS_PERIODS[period]?.label ?? STATS_PERIODS[DEFAULT_PERIOD].label}`;
+    const title = staff ? 'Statistiques depuis toujours' : `Statistiques ${STATS_PERIODS[period]?.label ?? STATS_PERIODS[DEFAULT_PERIOD].label}`;
     const children: Raw[] = [
         textDisplay(`## ${title}\n${statsBody(guildId, view, since, now, targetId, sortBy)}`),
         separator(),
@@ -145,11 +145,9 @@ function dashboard(
     if (!staff) children.push(periodSelect(ownerId, guildId, view, period, targetId ?? '-'));
     if (staff) {
         children.push(separator());
-        children.push(section(['Actions'], overflowMenu([{
+        children.push(section(['Actions de modération'], overflowMenu([{
             label: 'Envoyer publiquement',
             customId: `${PREFIX}publish:${ownerId}:${guildId}:${view}:${period}:${targetId ?? '-'}`,
-            description: 'Publier cette vue dans le salon actuel.',
-            emoji: '📨',
         }])));
     }
     return container(children);
