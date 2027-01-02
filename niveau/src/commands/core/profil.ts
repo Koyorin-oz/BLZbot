@@ -94,7 +94,7 @@ async function fetchTargetMember(
 export const data = new SlashCommandBuilder()
   .setName("profil")
   .setDescription(
-    "Affiche ton profil : rang, niveau, streak, groupe et cartes.",
+    "Affiche ton profil : rang, niveau, streak, starss, groupe et cartes.",
   )
   .addUserOption((o) =>
     o.setName("membre").setDescription("Le membre dont tu veux voir le profil"),
@@ -186,7 +186,7 @@ export async function profileView(
   );
   const png = await renderProfile({
     user,
-    displayName: name,-
+    displayName: name,
     avatarUrl: target?.displayAvatarURL({ extension: "png", size: 256 }) ?? "",
     group: g ? (getGroupInfo(g.id) ?? null) : null,
     cards: collection.selected
@@ -196,6 +196,7 @@ export async function profileView(
   return {
     container: card({
       image: "profil.png",
+      imageAlt: `Profil de ${name} : niveau ${user.level}, ${fmt(user.starss)} starss.`,
       color: hexToInt(RANKS[user.rank_index].color),
       rows: profileButtons(targetId, viewerId, user),
     }),

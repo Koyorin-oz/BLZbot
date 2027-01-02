@@ -67,6 +67,10 @@ export async function renderProfile(p: ProfileInput): Promise<Buffer> {
     ctx.fillText(`Streak : ${streak} jour${streak > 1 ? 's' : ''}`, hasFlame ? 240 : 207, 140);
     ctx.fillStyle = '#b8bfdc';
     ctx.fillText(`Record : ${p.user.streak_record} jour${p.user.streak_record > 1 ? 's' : ''}`, 207, 172);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = FONT(20, true);
+    const hasStarssIcon = await drawIcon(ctx, 'icon-starss', 219, 199, 26);
+    ctx.fillText(`Starss : ${fmt(p.user.starss)}`, hasStarssIcon ? 240 : 207, 207);
 
     // ── Haut droite : emblème + nom du rang ──
     await drawRankEmblem(ctx, 830, 112, 120, { key: rank.key, color: rank.color, name: rank.name });

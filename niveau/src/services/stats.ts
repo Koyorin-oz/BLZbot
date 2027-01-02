@@ -21,7 +21,7 @@ export const STATS_PERIODS: Record<string, StatsPeriod> = {
     '90j': { label: 'Derniers 90j', milliseconds: 90 * 24 * 60 * 60_000 },
 };
 
-export type StatsView = 'global' | 'salons' | 'vocaux' | 'utilisateurs';
+export type StatsView = 'global' | 'salons' | 'vocaux' | 'utilisateur';
 
 export interface GlobalStats {
     messages: number;
@@ -40,6 +40,14 @@ export interface UserStats {
     username: string;
     messages: number;
     voiceMs: number;
+}
+
+export interface PersonalStats {
+    messages: number;
+    previousMessages: number | null;
+    voiceMs: number;
+    textChannels: ChannelStats[];
+    voiceChannels: ChannelStats[];
 }
 
 export function recordMessageActivity(
@@ -227,4 +235,44 @@ export function userStats(
         ...clippedVoiceArgs(since, until), guildId, until, ...voiceClause.args,
         ...targetArgs, limit, offset,
     ) as UserStats[];
+}
+
+export function personalStats(
+    guildId: string,
+    userId: string,
+    since: number | null,
+    until: number,
+    periodMs: number | null,
+): PersonalStats {
+    const messageClause = messageTimeClause(since);
+    const voiceClause = voiceTimeClause(since);
+    const messages = (db.prepare(
+        `SELECT COUNT(*) AS count FROM stats_message_events
+         WHERE guild_id = ? AND user_id = ? AND occurred_at <= ?${messageClause.sql}`,
+    ).get(guildId, userId, until, ...messageClause.args) as { count: number }).count;
+    const previousMessages = since === null || periodMs === null
+        ? null
+        : (db.prepare(
+            `SELECT COUNT(*) AS count FROM stats_message_events
+             WHERE guild_id = ? AND user_id = ? AND occurred_at >= ? AND occurred_at < ?`,
+        ).get(guildId, userId, since - periodMs, since) as { count: number }).count;
+    const voiceMs = (db.prepare(
+        `SELECT COALESCE(${clippedVoiceDuration(since, until)}, 0) AS duration
+         FROM stats_voice_events WHERE guild_id = ? AND user_id = ? AND started_at <= ?${voiceClause.sql}`,
+    ).get(...clippedVoiceArgs(since, until), guildId, userId, until, ...voiceClause.args) as { duration: number }).duration;
+    const textChannels = db.prepare(
+        `SELECT channel_id AS channelId, MAX(channel_name) AS channelName, COUNT(*) AS count
+         FROM stats_message_events
+         WHERE guild_id = ? AND user_id = ? AND occurred_at <= ?${messageClause.sql}
+         GROUP BY channel_id ORDER BY count DESC, channel_id ASC LIMIT 3`,
+    ).all(guildId, userId, until, ...messageClause.args) as ChannelStats[];
+    const voiceChannels = db.prepare(
+        `SELECT channel_id AS channelId, MAX(channel_name) AS channelName,
+                COALESCE(${clippedVoiceDuration(since, until)}, 0) AS count
+         FROM stats_voice_events
+         WHERE guild_id = ? AND user_id = ? AND started_at <= ?${voiceClause.sql}
+         GROUP BY channel_id ORDER BY count DESC, channel_id ASC LIMIT 3`,
+    ).all(...clippedVoiceArgs(since, until), guildId, userId, until, ...voiceClause.args) as ChannelStats[];
+
+    return { messages, previousMessages, voiceMs, textChannels, voiceChannels };
 }

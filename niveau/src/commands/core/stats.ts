@@ -15,6 +15,7 @@ import {
   globalStats,
   messageChannelCount,
   messageChannelStats,
+  personalStats,
   STATS_PERIODS,
   StatsView,
   userStats,
@@ -23,6 +24,7 @@ import {
   voiceChannelStats,
 } from "../../services/stats";
 import { LeaderRowInput, renderLeaderboard } from "../../render/leaderboard";
+import { ProfileStatsCardInput, renderPersonalStats } from "../../render/stats-profile";
 import { COLORS, card, row } from "../../ui/containers";
 import {
   Raw,
@@ -44,6 +46,7 @@ const VIEWS: Array<{ value: StatsView; label: string }> = [
   { value: "salons", label: "Salons textuels" },
   { value: "vocaux", label: "Salons vocaux" },
   { value: "utilisateurs", label: "Utilisateurs" },
+  { value: "profil", label: "Profil" },
 ];
 
 export const data = new SlashCommandBuilder()
@@ -76,6 +79,16 @@ export const data = new SlashCommandBuilder()
             { name: "Temps vocal", value: "voice" },
           ),
       ),
+  )
+  .addSubcommand((s) =>
+    s
+      .setName("profil")
+      .setDescription("Tes statistiques personnelles sur une période.")
+      .addUserOption((o) =>
+        o
+          .setName("utilisateur")
+          .setDescription("Voir les statistiques d’un autre membre."),
+      ),
   );
 
 export const staffData = new SlashCommandBuilder()
@@ -91,6 +104,7 @@ interface StatsPage {
   page: number;
   totalPages: number;
   emptyText: string;
+  profile?: ProfileStatsCardInput;
 }
 
 interface StatsPanel {
@@ -260,6 +274,37 @@ async function loadStatsPage(
     ? null
     : now -
       (STATS_PERIODS[period] ?? STATS_PERIODS[DEFAULT_PERIOD]).milliseconds;
+  if (view === "profil") {
+    if (!targetId) throw new Error("La vue profil nécessite un utilisateur cible.");
+    const user =
+      client.users.cache.get(targetId) ??
+      (await client.users.fetch(targetId).catch(() => null));
+    const stats = personalStats(
+      guildId,
+      targetId,
+      since,
+      now,
+      since === null
+        ? null
+        : (STATS_PERIODS[period] ?? STATS_PERIODS[DEFAULT_PERIOD]).milliseconds,
+    );
+    return {
+      title: "Statistiques de profil",
+      rows: [],
+      total: 1,
+      page: 0,
+      totalPages: 1,
+      emptyText: "Aucune activité enregistrée sur cette période.",
+      profile: {
+        displayName: user?.globalName ?? user?.username ?? "Membre",
+        avatarUrl: user?.displayAvatarURL({ extension: "png", size: 256 }) ?? null,
+        periodLabel: staff
+          ? "Depuis toujours"
+          : (STATS_PERIODS[period] ?? STATS_PERIODS[DEFAULT_PERIOD]).label,
+        stats,
+      },
+    };
+  }
   const count =
     view === "salons"
       ? messageChannelCount(guildId, since, now)
@@ -368,13 +413,15 @@ async function dashboard(
     requestedPage,
     staff,
   );
-  const rows = await renderLeaderboard({
-    title: result.title,
-    accent: "#5865f2",
-    rows: result.rows,
-    emptyText: result.emptyText,
-    showProgressBar: false,
-  });
+  const image = result.profile
+    ? await renderPersonalStats(result.profile)
+    : await renderLeaderboard({
+        title: result.title,
+        accent: "#5865f2",
+        rows: result.rows,
+        emptyText: result.emptyText,
+        showProgressBar: false,
+      });
   const controls = [
     viewSelect(ownerId, guildId, view, period, targetId ?? "-", sortBy),
     ...(staff
@@ -382,29 +429,37 @@ async function dashboard(
       : [
           periodSelect(ownerId, guildId, view, period, targetId ?? "-", sortBy),
         ]),
-    navigationRow(
-      ownerId,
-      guildId,
-      view,
-      period,
-      targetId ?? "-",
-      sortBy,
-      result.page,
-      result.totalPages,
-    ),
+    ...(view === "profil"
+      ? []
+      : [
+          navigationRow(
+            ownerId,
+            guildId,
+            view,
+            period,
+            targetId ?? "-",
+            sortBy,
+            result.page,
+            result.totalPages,
+          ),
+        ]),
   ];
   const title = staff
     ? `Statistiques staff - depuis toujours`
     : `Statistiques - ${STATS_PERIODS[period]?.label ?? STATS_PERIODS[DEFAULT_PERIOD].label}`;
-  const imageAlt = `${result.title}, page ${result.page + 1} sur ${result.totalPages}. ${
-    result.rows.map((item) => `${item.name} : ${item.value}`).join("; ") ||
-    result.emptyText
-  }`;
+  const imageAlt = result.profile
+    ? `${result.profile.displayName} : ${compact(result.profile.stats.messages)} messages, ${duration(result.profile.stats.voiceMs)} vocal.`
+    : `${result.title}, page ${result.page + 1} sur ${result.totalPages}. ${
+        result.rows.map((item) => `${item.name} : ${item.value}`).join("; ") ||
+        result.emptyText
+      }`;
   const cardJson = card({
     title,
-    description: result.summary
-      ? `${result.summary}\n### ${result.title}`
-      : `### ${result.title}`,
+    description: result.profile
+      ? `### ${result.profile.displayName} · ${result.profile.periodLabel}`
+      : result.summary
+        ? `${result.summary}\n### ${result.title}`
+        : `### ${result.title}`,
     color: COLORS.main,
     image: "stats.png",
     imageAlt,
@@ -433,7 +488,7 @@ async function dashboard(
 
   return {
     components: panel,
-    file: new AttachmentBuilder(rows, { name: "stats.png" }),
+    file: new AttachmentBuilder(image, { name: "stats.png" }),
   };
 }
 
@@ -456,9 +511,15 @@ export async function execute(
   if (!isStatsView(view))
     throw new Error(`Vue de statistiques invalide : ${view}`);
   const target =
-    view === "utilisateurs" ? interaction.options.getUser("utilisateur") : null;
+    view === "profil"
+      ? interaction.options.getUser("utilisateur") ?? interaction.user
+      : view === "utilisateurs"
+        ? interaction.options.getUser("utilisateur")
+        : null;
   const sortBy =
-    interaction.options.getString("type") === "voice" ? "voice" : "messages";
+    view === "utilisateurs" && interaction.options.getString("type") === "voice"
+      ? "voice"
+      : "messages";
   await interaction.deferReply();
   const result = await dashboard(
     interaction.client,
@@ -615,7 +676,7 @@ export async function handleComponent(
       "all",
       ownerId,
       true,
-      targetId === "-" ? null : targetId,
+      targetId === "-" ? (view === "profil" ? ownerId : null) : targetId,
       sortBy,
       parsed.page,
       false,
@@ -685,6 +746,8 @@ export async function handleComponent(
   }
 
   await interaction.deferUpdate();
+  const selectedTargetId =
+    targetId === "-" ? (nextView === "profil" ? ownerId : null) : targetId;
   const result = await dashboard(
     interaction.client,
     guildId,
@@ -692,7 +755,7 @@ export async function handleComponent(
     nextPeriod,
     ownerId,
     staff,
-    targetId === "-" ? null : targetId,
+    selectedTargetId,
     sortBy,
     nextPage,
     staff,

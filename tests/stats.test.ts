@@ -13,10 +13,11 @@ process.env.BLZ_INSIDER_DATABASE_DIR = databaseDir;
 const db = require('../niveau/src/database/database') as import('better-sqlite3').Database;
 const {
     globalStats, messageChannelCount, messageChannelStats, recordMessageActivity, recordVoiceActivity,
-    userStats, userStatsCount, voiceChannelCount, voiceChannelStats,
+    personalStats, userStats, userStatsCount, voiceChannelCount, voiceChannelStats,
 } = require('../niveau/src/services/stats') as typeof import('../niveau/src/services/stats');
 const { navigationRow } = require('../niveau/src/commands/core/stats') as typeof import('../niveau/src/commands/core/stats');
 const { renderLeaderboard } = require('../niveau/src/render/leaderboard') as typeof import('../niveau/src/render/leaderboard');
+const { renderPersonalStats } = require('../niveau/src/render/stats-profile') as typeof import('../niveau/src/render/stats-profile');
 
 after(() => {
     db.close();
@@ -54,6 +55,12 @@ test('activity stats aggregate messages and clip voice segments to selected time
     assert.equal(userStatsCount('guild-stats', null, undefined, now), 2);
     assert.equal(userStats('guild-stats', null, 'voice', undefined, 1, now, 1)[0].userId, 'stats-user-2');
     assert.equal(userStats('guild-stats', null, 'messages', 'stats-user-2', 1, now)[0].messages, 1);
+    const personal = personalStats('guild-stats', 'stats-user-1', now - 60_000, now, 60_000);
+    assert.equal(personal.messages, 2);
+    assert.equal(personal.previousMessages, 0);
+    assert.equal(personal.voiceMs, 30_000);
+    assert.equal(personal.textChannels[0].channelName, 'general');
+    assert.equal(personal.voiceChannels[0].channelName, 'Vocal principal');
 });
 
 test('pagination buttons keep distinct custom IDs when both are disabled', () => {
@@ -83,6 +90,23 @@ test('statistics leaderboard loads and renders message and voice emoji assets', 
             ratio: 1,
         }],
         showProgressBar: false,
+    });
+
+    assert.deepEqual(image.subarray(0, 8), Buffer.from('89504e470d0a1a0a', 'hex'));
+});
+
+test('personal stats card renders the comparison and top channel panels', async () => {
+    const image = await renderPersonalStats({
+        displayName: 'Membre',
+        avatarUrl: null,
+        periodLabel: 'Dernières 48h',
+        stats: {
+            messages: 14,
+            previousMessages: 10,
+            voiceMs: 90 * 60_000,
+            textChannels: [{ channelId: 'text-1', channelName: 'general', count: 14 }],
+            voiceChannels: [{ channelId: 'voice-1', channelName: 'Vocal', count: 90 * 60_000 }],
+        },
     });
 
     assert.deepEqual(image.subarray(0, 8), Buffer.from('89504e470d0a1a0a', 'hex'));
