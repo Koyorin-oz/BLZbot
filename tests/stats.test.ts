@@ -15,7 +15,7 @@ const {
     globalStats, messageChannelCount, messageChannelStats, recordMessageActivity, recordVoiceActivity,
     personalStats, userStats, userStatsCount, voiceChannelCount, voiceChannelStats,
 } = require('../niveau/src/services/stats') as typeof import('../niveau/src/services/stats');
-const { navigationRow } = require('../niveau/src/commands/core/stats') as typeof import('../niveau/src/commands/core/stats');
+const { data: statsCommand, navigationRow } = require('../niveau/src/commands/core/stats') as typeof import('../niveau/src/commands/core/stats');
 const { renderLeaderboard } = require('../niveau/src/render/leaderboard') as typeof import('../niveau/src/render/leaderboard');
 const { renderPersonalStats } = require('../niveau/src/render/stats-profile') as typeof import('../niveau/src/render/stats-profile');
 
@@ -110,4 +110,14 @@ test('personal stats card renders the comparison and top channel panels', async 
     });
 
     assert.deepEqual(image.subarray(0, 8), Buffer.from('89504e470d0a1a0a', 'hex'));
+});
+
+test('stats command keeps the personal view under the singular utilisateur subcommand', () => {
+    const subcommands = statsCommand.toJSON().options ?? [];
+    const names = subcommands.map((option) => option.name);
+    const personal = subcommands.find((option) => option.name === 'utilisateur');
+
+    assert.deepEqual(names, ['global', 'salons', 'vocaux', 'utilisateur']);
+    assert.ok(personal && 'options' in personal);
+    assert.ok(personal.options?.some((option) => option.name === 'utilisateur'));
 });

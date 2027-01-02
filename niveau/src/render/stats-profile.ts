@@ -116,7 +116,7 @@ export async function renderPersonalStats(input: ProfileStatsCardInput): Promise
     const ctx = canvas.getContext('2d');
     await drawBackground(ctx, WIDTH, HEIGHT, 'bg-profile', ['#54151a', '#260b12'], 0.45);
 
-    text(ctx, 'STATISTIQUES DE PROFIL', 46, 48, { size: 31, title: true });
+    text(ctx, 'STATISTIQUES UTILISATEUR', 46, 48, { size: 31, title: true });
     const avatar = await fetchAvatar(input.avatarUrl);
     drawAvatar(ctx, avatar, 77, 111, 34, '#ffffff66');
     text(ctx, fitText(ctx, input.displayName, 690), 132, 108, { size: 27, bold: true, maxWidth: 690 });
