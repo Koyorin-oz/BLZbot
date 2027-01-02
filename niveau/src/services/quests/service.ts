@@ -5,7 +5,7 @@ import { bus } from '../bus';
 import { grantStarss, spendStarss } from '../economy';
 import { grantXp, QuestStats } from '../progression';
 import { getUser } from '../users';
-import { QUESTS, QUESTS_BY_RARITY, QUEST_BY_KEY, QuestDef, RARITIES, REROLL_PRICE, Rarity } from './definitions';
+import { QUESTS, QUESTS_BY_RARITY, QUEST_BY_KEY, QuestDef, RARITIES, REROLL_PRICE, Rarity, getQuestStarssReward, getLegacyQuestStarssReward } from './definitions';
 
 interface StateRow { user_id: string; rarity: Rarity; quest_key: string; progress: number; data: string }
 export interface ActiveQuest { def: QuestDef; progress: number }
@@ -86,12 +86,51 @@ function complete(userId: string, def: QuestDef): void {
     const tx = db.transaction(() => {
         db.prepare('DELETE FROM quest_state WHERE user_id = ? AND rarity = ?').run(userId, def.rarity);
         db.prepare('INSERT OR IGNORE INTO quest_done (user_id, quest_key, rarity, done_at) VALUES (?, ?, ?, ?)').run(userId, def.key, def.rarity, Date.now());
+        const legacy = getLegacyQuestStarssReward(def);
+        const current = getQuestStarssReward(def);
+        if (current > legacy) {
+            db.prepare(
+                'INSERT OR IGNORE INTO quest_reward_adjustments (user_id, quest_key, amount, adjusted_at) VALUES (?, ?, ?, ?)',
+            ).run(userId, def.key, current - legacy, Date.now());
+        }
     });
     tx();
-    if (def.reward.starss) grantStarss(userId, def.reward.starss);
+    const starssReward = getQuestStarssReward(def);
+    if (starssReward) grantStarss(userId, starssReward);
     if (def.reward.xp) grantXp(userId, def.reward.xp, 'reward');
     ensureQuests(userId);
     bus.emitT('questDone', { userId, questKey: def.key, rarity: def.rarity });
+}
+
+/** Verse une seule fois aux membres la différence entre l’ancien montant et le nouveau montant. */
+export function retroactivelyGrantQuestRewardBonuses(): number {
+    const findDone = db.prepare('SELECT user_id, quest_key FROM quest_done');
+    const insertAdjustment = db.prepare(
+        'INSERT OR IGNORE INTO quest_reward_adjustments (user_id, quest_key, amount, adjusted_at) VALUES (?, ?, ?, ?)',
+    );
+    const addStars = db.prepare('UPDATE users SET starss = starss + ? WHERE id = ?');
+    const ensureUser = db.prepare("INSERT OR IGNORE INTO users (id, username, created_at) VALUES (?, 'unknown', ?)");
+    let adjusted = 0;
+
+    const tx = db.transaction(() => {
+        for (const row of findDone.all() as Array<{ user_id: string; quest_key: string }>) {
+            const def = QUEST_BY_KEY.get(row.quest_key);
+            if (!def) continue;
+            const legacy = getLegacyQuestStarssReward(def);
+            const current = getQuestStarssReward(def);
+            const bonus = current - legacy;
+            if (bonus <= 0) continue;
+
+            ensureUser.run(row.user_id, Date.now());
+            const inserted = insertAdjustment.run(row.user_id, row.quest_key, bonus, Date.now());
+            if (inserted.changes > 0) {
+                addStars.run(bonus, row.user_id);
+                adjusted += bonus;
+            }
+        }
+    });
+    tx();
+    return adjusted;
 }
 
 function setProgress(userId: string, rarity: Rarity, progress: number, data?: object): void {
@@ -198,6 +237,7 @@ export function rerollQuest(userId: string, rarity: Rarity): RerollResult {
 
 /** Appelé au démarrage : branche les quêtes sur le bus interne. */
 export function initQuests(): void {
+    retroactivelyGrantQuestRewardBonuses();
     bus.onT('levelUp', ({ userId, gained, level }) => handleQuestEvent(userId, { t: 'levelUp', gained, level }));
     bus.onT('minigameWin', ({ userId }) => handleQuestEvent(userId, { t: 'minigame' }));
 }

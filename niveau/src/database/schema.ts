@@ -43,6 +43,13 @@ CREATE TABLE IF NOT EXISTS quest_done (
     done_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, quest_key)
 );
+CREATE TABLE IF NOT EXISTS quest_reward_adjustments (
+    user_id TEXT NOT NULL,
+    quest_key TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    adjusted_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, quest_key)
+);
 
 CREATE TABLE IF NOT EXISTS groups_ (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

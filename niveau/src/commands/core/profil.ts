@@ -7,7 +7,7 @@ import {
 import { RANKS, isLastRank, rankMaxLevel } from '../../config/ranks';
 import { getGroupInfo, getGroupOfUser } from '../../services/groups';
 import { evaluateConditions, isBlocked, promote } from '../../services/progression';
-import { QuestDef, RARITIES, RARITY_META, REROLL_PRICE, Rarity } from '../../services/quests/definitions';
+import { QuestDef, RARITIES, RARITY_META, REROLL_PRICE, Rarity, getQuestStarssReward } from '../../services/quests/definitions';
 import { getActiveQuests, getQuestStats, rerollQuest } from '../../services/quests/service';
 import { CARD_CATALOG, sortCards } from '../../services/cards/catalog';
 import { getCardCollection, setSelectedCards } from '../../services/cards/service';
@@ -109,7 +109,7 @@ function fmtProgress(def: QuestDef, p: number): string {
     if (def.kind === 'voice_total' || def.kind === 'voice_session') return `${(p / 60).toFixed(1)} h / ${(def.goal / 60).toFixed(0)} h`;
     return `${fmt(Math.min(p, def.goal))} / ${fmt(def.goal)}`;
 }
-const rewardText = (def: QuestDef): string => (def.reward.starss ? money(def.reward.starss) : `${fmt(def.reward.xp ?? 0)} XP`);
+const rewardText = (def: QuestDef): string => (getQuestStarssReward(def) ? money(getQuestStarssReward(def)) : `${fmt(def.reward.xp ?? 0)} XP`);
 
 export async function questsView(targetId: string, name: string, canReroll: boolean, notice?: string) {
     const active = getActiveQuests(targetId);

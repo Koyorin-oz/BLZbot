@@ -392,6 +392,24 @@ test('quêtes : 44 quêtes, 1 par rareté, relance payante', () => {
     assert.equal(users.getUser('q1').starss, 50_000);
 });
 
+test('quêtes : récompenses doublées avec les deux quêtes Star à 3M et rattrapage unique', () => {
+    const cMini = qdefs.QUEST_BY_KEY.get('c_mini1')!;
+    const sSession = qdefs.QUEST_BY_KEY.get('s_sess16')!;
+    assert.equal(qdefs.getQuestStarssReward(cMini), 20_000);
+    assert.equal(qdefs.getQuestStarssReward(sSession), 3_000_000);
+
+    const userId = 'q-retro';
+    users.getUser(userId, userId);
+    users.setColumns(userId, { starss: 0 });
+    db.prepare('INSERT INTO quest_done (user_id, quest_key, rarity, done_at) VALUES (?, ?, ?, ?)').run(userId, cMini.key, cMini.rarity, Date.now());
+    db.prepare('INSERT INTO quest_done (user_id, quest_key, rarity, done_at) VALUES (?, ?, ?, ?)').run(userId, sSession.key, sSession.rarity, Date.now());
+
+    assert.equal(quests.retroactivelyGrantQuestRewardBonuses(), 1_010_000);
+    assert.equal(users.getUser(userId).starss, 1_010_000);
+    assert.equal(quests.retroactivelyGrantQuestRewardBonuses(), 0);
+    assert.equal(users.getUser(userId).starss, 1_010_000);
+});
+
 test('quêtes : une quête de niveau déjà atteint n’est pas attribuée ni relancée', () => {
     const userId = 'q-level';
     users.getUser(userId, userId);

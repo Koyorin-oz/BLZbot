@@ -97,3 +97,15 @@ export const QUESTS: QuestDef[] = [
 export const QUEST_BY_KEY = new Map(QUESTS.map((x) => [x.key, x]));
 export const QUESTS_BY_RARITY = (r: Rarity): QuestDef[] => QUESTS.filter((x) => x.rarity === r);
 export const REROLL_PRICE = 50_000;
+
+/** Montant réellement payé par une quête après l’augmentation des récompenses. */
+export function getQuestStarssReward(def: QuestDef): number {
+    const legacy = def.reward.starss;
+    if (!legacy) return 0;
+    return def.rarity === 'star' ? 3_000_000 : legacy * 2;
+}
+
+/** Montant payé avant l’augmentation, utilisé uniquement pour le rattrapage rétroactif. */
+export function getLegacyQuestStarssReward(def: QuestDef): number {
+    return def.reward.starss ?? 0;
+}
