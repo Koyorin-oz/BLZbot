@@ -153,9 +153,9 @@ const client = new Client({
 });
 
 /**
- * Registre unique : /settings et statuts. Par défaut on fork modération + niveau + verification.
- * (`verification` = bot Discord SÉPARÉ avec son propre token, voir verification/README.md)
- * BLZ_FORK_SERVICES=moderation,niveau,ia,verification | all | liste: checktoken,moderation,niveau,linkscanner,ia,bug,verification
+ * Registre unique : /settings et statuts. Par défaut on fork modération + niveau + protect.
+ * (`protect` = bot Discord séparé dédié à l'anti-raid).
+ * BLZ_FORK_SERVICES=moderation,niveau,ia,protect | all | liste: checktoken,moderation,niveau,linkscanner,ia,bug,protect
  */
 const SCRIPT_REGISTRY = [
   { key: 'checktoken', name: 'workers/CheckToken.js', description: 'Vérif token (webhook)', status: 'inactive' },
@@ -164,13 +164,12 @@ const SCRIPT_REGISTRY = [
   { key: 'linkscanner', name: 'workers/linkScanner.js', description: 'Scan des liens (2e session même token)', status: 'inactive' },
   { key: 'ia', name: 'ia/index.js', description: 'Module IA (GROQ_API_KEY requis)', status: 'inactive' },
   { key: 'bug', name: 'workers/Bug.js', description: 'Commande /bug (2e session même token)', status: 'inactive' },
-  // Bot de vérification standalone — app Discord SÉPARÉE (BOT_TOKEN propre dans verification/.env).
-  // Sert le serveur OAuth + commandes /verify et /setup-verification.
-  { key: 'verification', name: 'verification/src/index.js', description: 'Bot de vérification OAuth (app Discord séparée)', status: 'inactive' },
+  // Bot Protect séparé — anti-raid uniquement.
+  { key: 'protect', name: 'protect/src/index.js', description: 'Bot anti-raid séparé', status: 'inactive' },
 ];
 
 function parseForkServiceKeys() {
-  const raw = (process.env.BLZ_FORK_SERVICES || 'moderation,niveau,ia,verification').trim().toLowerCase();
+  const raw = (process.env.BLZ_FORK_SERVICES || 'moderation,niveau,ia,protect').trim().toLowerCase();
   if (!raw || raw === 'all' || raw === '*') return null;
   return new Set(raw.split(/[,;]/).map((k) => k.trim()).filter(Boolean));
 }

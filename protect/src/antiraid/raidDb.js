@@ -6,7 +6,7 @@ const Database = require('better-sqlite3');
 
 /**
  * Base incidents anti-raid (better-sqlite3).
- * ANTI_RAID_DB_PATH : chemin absolu ou relatif au cwd ; par défaut verification/data/raid_incidents.sqlite
+ * ANTI_RAID_DB_PATH : chemin absolu ou relatif au cwd ; par défaut protect/data/raid_incidents.sqlite
  * Pour réutiliser l’ancienne DB modération : ANTI_RAID_DB_PATH=modération/raid_incidents.db (une fois le bot modération délesté).
  */
 function openRaidDb() {

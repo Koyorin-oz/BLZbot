@@ -29,9 +29,7 @@ const DEFAULT_SUPPORT_GUILD_ID = String(CONFIG.TICKETS?.SUPPORT_GUILD_ID || '135
  * sur les guilds explicitement listées). Utile quand l'app Discord approche les
  * 100 commandes globales (limite Discord) — on évite de consommer les slots globaux.
  *
- * Note : `/verify`, `/setup-verification`, `/unverify` ont été extraites dans le
- * bot dédié `verification/` (app Discord séparée, son propre token). Plus rien
- * lié à la vérif n'est déployé depuis ce déployeur.
+ * Aucun système de vérification d'entrée n'est déployé depuis ce déployeur.
  */
 const GUILD_ONLY_BY_COMMAND = new Map([]);
 
@@ -73,14 +71,10 @@ function buildGuildSlashPayloadForMirror(localCommands, guildOnlyCommandNames, g
     return out;
 }
 // Anciens noms à supprimer proprement (renommages / commandes retirées).
-// Important : on garde `verify`, `setup-verification`, `unverify` et `antiraid` ici pour que
-// Discord les supprime automatiquement de l'app modération lors du prochain
-// déploiement (elles tournent désormais sur l'app séparée du bot vérif / protect).
+// Supprime de l'app modération les anciennes commandes de vérification.
+// `/antiraid` reste géré par l'application Protect séparée.
 const LEGACY_COMMAND_NAMES_TO_REMOVE = new Set([
     'panel',
-    'verify',
-    'setup-verification',
-    'unverify',
     'antiraid',
 ]);
 // Slash obsolètes à purger (ancienne convention, remplacée par autre chose).

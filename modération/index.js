@@ -37,10 +37,6 @@ const { deployModerationSlashCommands } = require('./src/utils/deploy-slash-comm
 const { bootstrapDebanForumConfig } = require('./src/modules/debanForum');
 const { handleTicketBridgeMessage } = require('./src/events/ticketBridge');
 const { ensureTicketPanelIfMissing } = require('./src/utils/ticket-panel-payload');
-// Système de vérification : extrait dans le bot dédié `verification/` (voir verification/README.md).
-// Le bot modération ne gère plus rien lié à la vérif (commandes /verify, /setup-verification,
-// /unverify, panneau, OAuth) — tout est porté par l'app Discord séparée du bot vérif.
-
 // Création du client Discord
 const client = new Client({
     intents: [
@@ -895,11 +891,6 @@ async function start() {
         const { blzDot } = require(path.join(__dirname, '..', 'blz-log.js'));
         blzDot('modération', 'Modération', `ready · ${client.user.tag} · ${cmdLoaded} cmd`);
     }
-
-    // Le système de vérification (OAuth + capture IP) tourne désormais dans un
-    // PROCESSUS SÉPARÉ avec son propre token Discord — voir le dossier `verification/`
-    // à la racine du repo et son README. Il est lancé par `npm start` dans
-    // verification/ ou par le script de démarrage groupé `start-all.sh`.
 
     const rawDefer = process.env.BLZ_DEFER_SLASH_DEPLOY_MS;
     let deferMs =

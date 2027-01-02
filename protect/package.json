@@ -1,8 +1,8 @@
 {
-  "name": "blz-verification",
+  "name": "blz-protect",
   "version": "1.0.0",
   "private": true,
-  "description": "Bot de vérification BLZ — OAuth Discord + capture IP. Logs basiques en salon, logs sensibles (IP) en DM aux owners.",
+  "description": "Bot Discord BLZ dédié à la protection anti-raid.",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
@@ -15,8 +15,7 @@
     "better-sqlite3": "^12.9.0",
     "blzbot": "file:..",
     "discord.js": "^14.25.1",
-    "dotenv": "^17.2.1",
-    "express": "^4.21.2"
+    "dotenv": "^17.2.1"
   },
   "overrides": {
     "qs": "^6.17.1"
